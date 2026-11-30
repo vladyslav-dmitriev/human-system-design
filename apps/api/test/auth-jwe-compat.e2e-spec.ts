@@ -14,7 +14,10 @@ const ctx = (request: Record<string, unknown>) =>
 
 describe('AuthGuard with a real @auth/core JWE', () => {
   const redis = { get: jest.fn().mockResolvedValue(null) };
-  const guard = new AuthGuard(redis as never);
+  const prisma = {
+    user: { findUnique: jest.fn().mockResolvedValue({ id: 'u1' }) },
+  };
+  const guard = new AuthGuard(redis as never, prisma as never);
   const env = { ...process.env };
 
   beforeEach(() => {

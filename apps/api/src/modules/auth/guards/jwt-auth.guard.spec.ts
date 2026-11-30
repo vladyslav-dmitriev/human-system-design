@@ -19,12 +19,15 @@ const ctx = (request: Record<string, unknown>) =>
 
 describe('AuthGuard', () => {
   const redis = { get: jest.fn() };
-  const guard = new AuthGuard(redis as never);
+  const prisma = { user: { findUnique: jest.fn() } };
+  let guard: AuthGuard;
   const env = { ...process.env };
 
   beforeEach(() => {
     decodeMock.mockReset();
     redis.get.mockReset().mockResolvedValue(null);
+    prisma.user.findUnique.mockReset().mockResolvedValue({ id: 'u1' });
+    guard = new AuthGuard(redis as never, prisma as never);
     process.env = { ...env, AUTH_SECRET: 'test-secret' };
     delete process.env.NEXTAUTH_SECRET;
     jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
@@ -249,6 +252,51 @@ describe('AuthGuard', () => {
 
       await expect(guard.canActivate(ctx(request()))).rejects.toBeInstanceOf(
         UnauthorizedException,
+      );
+    });
+  });
+  describe('user must exist in the database', () => {
+    const request = () => ({ cookies: { 'authjs.session-token': 't' } });
+
+    it('401 when the token is valid but the user is gone (e.g. DB restored from an old backup)', async () => {
+      decodeMock.mockResolvedValue({ id: 'ghost', email: 'a@test.dev' });
+      prisma.user.findUnique.mockResolvedValue(null);
+
+      await expect(guard.canActivate(ctx(request()))).rejects.toBeInstanceOf(
+        UnauthorizedException,
+      );
+      expect(prisma.user.findUnique).toHaveBeenCalledWith({
+        where: { id: 'ghost' },
+        select: { id: true },
+      });
+    });
+
+    it('does not hit the DB again for a known user within the TTL', async () => {
+      decodeMock.mockResolvedValue({ id: 'u1', email: 'a@test.dev' });
+
+      await guard.canActivate(ctx(request()));
+      await guard.canActivate(ctx(request()));
+
+      expect(prisma.user.findUnique).toHaveBeenCalledTimes(1);
+    });
+
+    it('a missing user is not cached: the next request checks the DB again', async () => {
+      decodeMock.mockResolvedValue({ id: 'u2', email: 'a@test.dev' });
+      prisma.user.findUnique.mockResolvedValueOnce(null);
+
+      await expect(guard.canActivate(ctx(request()))).rejects.toBeInstanceOf(
+        UnauthorizedException,
+      );
+      prisma.user.findUnique.mockResolvedValueOnce({ id: 'u2' });
+      await expect(guard.canActivate(ctx(request()))).resolves.toBe(true);
+    });
+
+    it('503 (not 401) when the DB lookup itself fails', async () => {
+      decodeMock.mockResolvedValue({ id: 'u1', email: 'a@test.dev' });
+      prisma.user.findUnique.mockRejectedValue(new Error('db down'));
+
+      await expect(guard.canActivate(ctx(request()))).rejects.toBeInstanceOf(
+        ServiceUnavailableException,
       );
     });
   });

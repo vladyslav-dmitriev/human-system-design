@@ -11,6 +11,7 @@ import { decode, type JWT } from '@auth/core/jwt';
 import type Redis from 'ioredis';
 
 import type { AuthenticatedRequest } from '../decorators/get-user.decorator';
+import { PrismaService } from 'prisma/prisma.service';
 import { REDIS_CLIENT, getSessionVersion } from '../../redis';
 import { getSessionCookieNames } from '../session-cookie';
 import { ErrorCode } from '../../../common/errors';
@@ -24,11 +25,51 @@ const tokenSessionVersion = (value: unknown): number =>
     ? value
     : 0;
 
+/** Сколько помнить, что пользователь существует: чтобы не ходить в БД на каждый запрос. */
+const USER_EXISTS_TTL_MS = 30_000;
+const USER_EXISTS_CACHE_LIMIT = 1000;
+
 @Injectable()
 export class AuthGuard implements CanActivate {
   private readonly logger = new Logger(AuthGuard.name);
+  /** userId -> момент (мс), до которого считаем пользователя существующим. Только положительные ответы. */
+  private readonly knownUsers = new Map<string, number>();
 
-  constructor(@Inject(REDIS_CLIENT) private readonly redis: Redis) {}
+  constructor(
+    @Inject(REDIS_CLIENT) private readonly redis: Redis,
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+  ) {}
+
+  /**
+   * Подпись токена валидна, но пользователя может не быть в БД (удалён, база восстановлена из старого бэкапа).
+   * Без проверки такие запросы падали бы в сервисах с 500 «User not found», а web не отправлял бы на вход.
+   */
+  private async userExists(userId: string): Promise<boolean> {
+    const now = Date.now();
+
+    if ((this.knownUsers.get(userId) ?? 0) > now) {
+      return true;
+    }
+
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true },
+    });
+
+    if (!user) {
+      this.knownUsers.delete(userId);
+
+      return false;
+    }
+
+    if (this.knownUsers.size >= USER_EXISTS_CACHE_LIMIT) {
+      this.knownUsers.clear();
+    }
+
+    this.knownUsers.set(userId, now + USER_EXISTS_TTL_MS);
+
+    return true;
+  }
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
@@ -94,6 +135,24 @@ export class AuthGuard implements CanActivate {
 
     if (tokenSessionVersion(payload.sessionVersion) !== currentVersion) {
       throw unauthorized('Session has been revoked');
+    }
+
+    let exists: boolean;
+
+    try {
+      exists = await this.userExists(userId);
+    } catch (error) {
+      this.logger.warn(
+        `User lookup failed: ${error instanceof Error ? error.message : 'unknown error'}`,
+      );
+      throw new ServiceUnavailableException({
+        code: ErrorCode.INTERNAL,
+        message: 'User store is unavailable',
+      });
+    }
+
+    if (!exists) {
+      throw unauthorized('User no longer exists');
     }
 
     request.user = {
