@@ -13,6 +13,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AllExceptionsFilter } from '../../src/common/filters';
 import { getTrustProxy } from '../../src/config/app.config';
 import { REDIS_CLIENT } from '../../src/modules/redis';
+import { PrismaService } from '../../src/prisma/prisma.service';
 import { createFakeRedis } from './fake-redis';
 
 export const TEST_AUTH_SECRET = 'e2e-test-secret-not-a-real-secret-0123456789';
@@ -38,6 +39,11 @@ export async function createTestApp(
   const hasRedis = (metadata.providers ?? []).some(
     (p) => (p as { provide?: unknown }).provide === REDIS_CLIENT,
   );
+  // AuthGuard проверяет, что пользователь из сессии есть в БД: по умолчанию «существуют все»,
+  // тест про удалённого пользователя передаёт свой PrismaService
+  const hasPrisma = (metadata.providers ?? []).some(
+    (p) => (p as { provide?: unknown }).provide === PrismaService,
+  );
   const moduleRef = await Test.createTestingModule({
     ...metadata,
     providers: [
@@ -45,6 +51,19 @@ export async function createTestApp(
       ...(hasRedis
         ? []
         : [{ provide: REDIS_CLIENT, useValue: createFakeRedis() }]),
+      ...(hasPrisma
+        ? []
+        : [
+            {
+              provide: PrismaService,
+              useValue: {
+                user: {
+                  findUnique: ({ where }: { where: { id: string } }) =>
+                    Promise.resolve({ id: where.id }),
+                },
+              },
+            },
+          ]),
     ],
   }).compile();
   const app = moduleRef.createNestApplication({ rawBody: true });
