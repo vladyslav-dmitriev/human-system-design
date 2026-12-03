@@ -2,6 +2,8 @@
 # Устанавливается Application `monitoring` (infra/argocd/applications/monitoring.yaml).
 # Логин (ID экземпляра) и токен берутся из Secret `grafana-cloud` в namespace monitoring: это SealedSecret
 # infra/k8s/monitoring/grafana-cloud.yaml, его создаёт `infra/scripts/seal-secrets.sh --grafana`. В git токена нет.
+# Трейсы: приложения (api, web) шлют OTLP на Service коллектора alloy-receiver (4317 gRPC, 4318 HTTP),
+# он отправляет их в Grafana Cloud Traces (Tempo). План и схема: docs/observability.md.
 
 cluster:
   name: hsd-prod
@@ -31,6 +33,28 @@ destinations:
       name: grafana-cloud
       namespace: monitoring
 
+  # Трейсы приложений (Grafana Cloud Traces / Tempo): принимает только traces по gRPC.
+  # TODO: подставьте OTLP-эндпоинт Traces вашего стека (Grafana Cloud -> стек -> Tempo -> Details, вид
+  # https://tempo-prod-NN-prod-<регион>.grafana.net:443) и ID экземпляра Traces в SealedSecret (ключ tempo-username).
+  grafana-cloud-traces:
+    type: otlp
+    protocol: grpc
+    url: https://tempo-prod-REPLACE-prod-REPLACE.grafana.net:443
+    metrics:
+      enabled: false
+    logs:
+      enabled: false
+    traces:
+      enabled: true
+    auth:
+      type: basic
+      usernameKey: tempo-username
+      passwordKey: token
+    secret:
+      create: false
+      name: grafana-cloud
+      namespace: monitoring
+
 # Что собираем
 clusterMetrics:
   enabled: true
@@ -53,11 +77,37 @@ podLogsViaLoki:
   enabled: true
   collector: alloy-logs
 
+# Приёмник OTLP для приложений: api и web шлют трейсы на monitoring-alloy-receiver.monitoring.svc:4318 (HTTP) или :4317 (gRPC).
+# Чарт требует для этой фичи destinations под все три сигнала, поэтому список не задан (используются все подходящие).
+# Приложения шлют только traces; метрики и логи идут прежним путём (/metrics и stdout).
+applicationObservability:
+  enabled: true
+  collector: alloy-receiver
+  receivers:
+    otlp:
+      grpc:
+        enabled: true
+        port: 4317
+      http:
+        enabled: true
+        port: 4318
+
 collectors:
   alloy-metrics:
     presets: [clustered, statefulset, small]
   alloy-logs:
     presets: [filesystem-log-reader, daemonset, small]
+  # Принимает OTLP от приложений и пересылает трейсы в Grafana Cloud Traces
+  # Нагрузка малая (трейсы одного сервера), поэтому лимиты ниже пресета small: сервер на 4 GB
+  alloy-receiver:
+    presets: [deployment, small]
+    alloy:
+      resources:
+        requests:
+          cpu: 50m
+          memory: 96Mi
+        limits:
+          memory: 256Mi
 
 # kube-state-metrics (состояние подов, деплойментов) и node-exporter (CPU, память, диск сервера) ставим вместе с чартом
 telemetryServices:
