@@ -6,6 +6,7 @@
 
 - `rules.tf`: папка и группы правил (`api`, `kubernetes`, `uptime`, `node`). Запрос в Prometheus, затем `reduce last` и порог. Часть правил перенесена из старой заготовки kube-prometheus-stack (удалена).
 - `dashboards.tf` и `dashboards/api-overview.json`: дашборд «API Overview» (запросы, 5xx, p95, Redis, БД, память Node.js).
+- `dashboards/api-logs-traces.json`: дашборд «API Logs & Traces» (ошибки в JSON-логах из Loki, поиск трейсов в Tempo). Источники `grafanacloud-logs` и `grafanacloud-traces` (стандартные uid Grafana Cloud, при другом uid поправьте JSON); данные появляются после включения трейсинга и JSON-логов, см. `docs/observability.md`.
 - `contact.tf`: контакт `email-owner` (письмо на `alert_email`) и корневая политика уведомлений (группировка по `alertname`, повтор раз в 4 часа).
 
 Правила: `ApiDown`, `ApiHighErrorRate`, `ApiHighLatencyP95`, `PodNotReady`, `PodRestartingOften`, `PostgresBackupStale`, `SiteDown`, `ApiHealthDown`, `TlsCertificateExpiresSoon`, `NodeDiskAlmostFull`, `NodeMemoryHigh`.

@@ -16,8 +16,9 @@
 #       без эха) и шифрует их в postgres-backup-r2. Этот секрет нужен CronJob бэкапа Postgres и хуку восстановления.
 #
 #   infra/scripts/seal-secrets.sh --grafana [HOST]
-#       Спрашивает в терминале ID экземпляров Grafana Cloud (Prometheus и Loki) и токен (вводится без эха) и шифрует их
-#       в grafana-cloud (namespace monitoring) для Alloy. Токен: Cloud access policy с правами metrics:write и logs:write.
+#       Спрашивает в терминале ID экземпляров Grafana Cloud (Prometheus, Loki, Traces) и токен (вводится без эха) и шифрует
+#       их в grafana-cloud (namespace monitoring) для Alloy. Токен: Cloud access policy с правами metrics:write,
+#       logs:write и traces:write.
 #
 # Значения паролей и ключей нигде не печатаются и не попадают в аргументы процессов (только через stdin).
 # Для шифрования нужен публичный сертификат контроллера: он берётся с сервера по SSH.
@@ -134,16 +135,18 @@ if $GRAFANA_MODE; then
   can_write "$OUT" || exit 0
   read -r -p "Prometheus: Username / Instance ID (число): " GC_PROM_USER
   read -r -p "Loki: User (число): " GC_LOKI_USER
-  read -r -s -p "Токен (access policy: metrics:write, logs:write; ввод не отображается): " GC_TOKEN
+  read -r -p "Traces (Tempo): User / Instance ID (число): " GC_TEMPO_USER
+  read -r -s -p "Токен (access policy: metrics:write, logs:write, traces:write; ввод не отображается): " GC_TOKEN
   echo
-  case "$GC_PROM_USER$GC_LOKI_USER" in *[!0-9]*) echo "ID экземпляров состоят только из цифр" >&2; exit 1 ;; esac
-  if [ -z "$GC_PROM_USER" ] || [ -z "$GC_LOKI_USER" ] || [ -z "$GC_TOKEN" ]; then
-    echo "Нужны оба ID и токен" >&2
+  case "$GC_PROM_USER$GC_LOKI_USER$GC_TEMPO_USER" in *[!0-9]*) echo "ID экземпляров состоят только из цифр" >&2; exit 1 ;; esac
+  if [ -z "$GC_PROM_USER" ] || [ -z "$GC_LOKI_USER" ] || [ -z "$GC_TEMPO_USER" ] || [ -z "$GC_TOKEN" ]; then
+    echo "Нужны все три ID и токен" >&2
     exit 1
   fi
   seal_env grafana-cloud "$OUT" monitoring <<ENV
 prometheus-username=${GC_PROM_USER}
 loki-username=${GC_LOKI_USER}
+tempo-username=${GC_TEMPO_USER}
 token=${GC_TOKEN}
 ENV
   unset GC_TOKEN
