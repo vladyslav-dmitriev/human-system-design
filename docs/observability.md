@@ -1,6 +1,6 @@
 # Трейсы и JSON-логи с traceId (OpenTelemetry → Alloy → Grafana Cloud)
 
-Статус (2026-12-03): план утверждён, идёт реализация тремя PR (infra, api, web), включение на проде отдельным последним PR.
+Статус (2026-12-03): план утверждён. Готова часть infra (PR 72). Код api и web и включение на проде отложены до сброса лимитов, чек-лист в разделе «Что осталось сделать».
 
 ## Цель
 
@@ -62,6 +62,23 @@ config:
 Alloy (`infra/helm/monitoring/values.yaml`): коллектор `alloy-receiver` (deployment, 1 реплика, лимит 256 Mi), фича `applicationObservability` с OTLP gRPC 4317 и HTTP 4318, destination `grafana-cloud-traces` (`type: otlp`, `protocol: grpc`, только traces). Чарт 4.6.2 требует для этой фичи destinations под все три сигнала, поэтому список `destinations` не задан и используются все подходящие; приложения шлют только traces. Service приёмника называется `monitoring-alloy-receiver` (имя релиза `monitoring` из `infra/argocd/applications/monitoring.yaml`).
 
 Секрет `grafana-cloud` получает ключ `tempo-username` (ID экземпляра Traces), токену нужен скоуп `traces:write`.
+
+## Что осталось сделать
+
+Сделано: PR 72 (приёмник Alloy, destination traces, `tempo-username` в `seal-secrets.sh`, дашборд, этот документ). Остальное по порядку (каждый шаг отдельный PR в `main`, у агента своя зона по CLAUDE.md):
+
+1. **API (`backend`, только `apps/api`)**:
+   - Зависимости в `dependencies`: `@opentelemetry/sdk-node`, `exporter-trace-otlp-http`, `resources`, `semantic-conventions`, инструментации `http`, `express`, `nestjs-core`, `pg`, `ioredis`, `undici`, `amqplib`, `pino`; `nestjs-pino`, `pino`, `pino-http`; `pino-pretty` в `devDependencies`. Без `auto-instrumentations-node`.
+   - `src/tracing.ts`: NodeSDK только при заданном `OTEL_EXPORTER_OTLP_ENDPOINT` и `OTEL_SDK_DISABLED !== 'true'`; ошибки инициализации и экспорта не роняют старт; игнорировать `/health` и `/metrics`; без `enhancedDatabaseReporting` в `pg`; `sdk.shutdown()` на SIGTERM. Хелпер `isTracingEnabled(env)` в `src/config/app.config.ts` по образцу `isMetricsEnabled`.
+   - `src/main.ts`: `import './tracing';` первой строкой, `NestFactory.create(..., { rawBody: true, bufferLogs: true })`, `app.useLogger(app.get(Logger))`.
+   - `LoggerModule.forRootAsync` в `src/modules/app.module.ts`: `LOG_LEVEL` (default `info`), JSON в проде, `pino-pretty` локально, redact `authorization`, `cookie`, `set-cookie`, `x-internal-secret`, без тел запросов, route вместо сырого URL, `autoLogging.ignore` для `/health` и `/metrics`. `LOG_LEVEL` в Joi (`src/config/validation.ts`) и `.env.example`.
+   - Убрать `console.*`: `rabbitmq/utils/rabbitmq.logger.ts` (делегировать в Nest `Logger`), `rabbitmq.producers.ts` (два `console.log` около строк 59-60), `billing/payment-method/payment-method.service.ts` (около 71, 140, 161), `prisma/prisma.service.ts` (около 99), `emails/i18n.ts` (около 31). Поле `logger` в `AllExceptionsFilter` не переименовывать.
+   - Проверить, что `amqplib`-инструментация сама кладёт `traceparent` в headers RabbitMQ.
+   - Тесты jest: `isTracingEnabled`, redact, `RabbitMQLogger`. Готово, когда зелёные `typecheck`, `lint:check`, `test` (и e2e), а `node dist/src/main.js` стартует без endpoint с JSON-логами; с заглушкой-приёмником (otel-tui или `otel/opentelemetry-collector`) видны спаны http/express/pg/ioredis и `trace_id` в логах.
+2. **Web (`frontend`, только `apps/web`)**: зависимости `@vercel/otel`, `@opentelemetry/api` (и экспортёр, если нужен версии); `apps/web/instrumentation.ts` с `registerOTel` только при `NEXT_RUNTIME === 'nodejs'` и заданном endpoint, `propagateContextUrls` по `NEXT_PUBLIC_API_SERVER_URL`; проверить standalone-сборку (`pnpm --filter web build`, запуск без endpoint и с заглушкой, при наличии Docker `docker build --target web`); тест vitest; закомментированные `OTEL_SERVICE_NAME` и `OTEL_EXPORTER_OTLP_ENDPOINT` в `.env.example`. Контракт `apps/web/api.ts` не меняется.
+3. **Ручные шаги** (раздел ниже) до слияния PR 72, особенно эндпоинт Tempo вместо заглушки и `seal-secrets.sh --grafana --force`.
+4. **PR включения (`devops`)**: блок `config.api` и `config.web` из раздела «Конфигурация» в `infra/helm/app/values-prod.yaml` и `api.resources.limits.memory` 512Mi; проверить, что `helm template` для prod зелёный.
+5. **Связки в Grafana** (derived field Loki → Tempo, trace to logs), затем `qa` (критерии приёмки), `reviewer` и `security` один раз на готовый diff.
 
 ## Задачи по зонам
 
