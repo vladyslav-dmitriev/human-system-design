@@ -11,6 +11,8 @@
 #                                                 сохранить ключ Sealed Secrets на Mac (один раз, после первого bootstrap)
 #
 # Скрипт идемпотентен: повторный запуск безопасен.
+# Его же автоматически вызывает `terraform apply` в infra/terraform (bootstrap.tf) после создания сервера,
+# с адресом аргументом и SSH_USER из переменной admin_user.
 set -euo pipefail
 
 ARGOCD_CHART_VERSION="10.20.0" # Argo CD v3.6.3
