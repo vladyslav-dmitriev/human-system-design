@@ -38,14 +38,18 @@
       "proxy-addr": "^2.0.8",
       "express@5>body-parser": "^2.4.0",
       "ws@8": "^8.21.0",
-      "engine.io": "^6.6.10",
+      "engine.io": "^6.6.13",
       "socket.io-parser": "^4.2.7",
       "source-map-js": "^1.2.2",
       "fast-uri": "^3.1.7",
       "effect": "^3.22.1",
       "mysql2": "^3.22.0",
       "browserslist": "^4.28.7",
-      "deepmerge-ts": "^8.0.0"
+      "deepmerge-ts": "^8.0.0",
+      "cross-spawn": "^7.1.1",
+      "qs": "^6.17.1",
+      "fast-xml-parser": "^5.12.1",
+      "baseline-browser-mapping": "^2.11.0"
     }
   }
 }
