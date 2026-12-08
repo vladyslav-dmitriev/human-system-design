@@ -80,3 +80,9 @@ variable "protect" {
   type        = bool
   default     = false
 }
+
+variable "auto_bootstrap" {
+  description = "После создания сервера сам запускать infra/scripts/server-bootstrap.sh (ставит ArgoCD, остальное он тянет из git). Работает только с вашего компьютера: нужны SSH-ключ и ключ Sealed Secrets в ~/.config/human-system-design/. false: запускать скрипт вручную."
+  type        = bool
+  default     = true
+}

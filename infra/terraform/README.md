@@ -64,6 +64,17 @@ terraform apply                               # создаёт ресурсы (�
 ssh deploy@<ipv4> 'sudo k3s kubectl get nodes'   # узел должен быть Ready
 ```
 
+## ArgoCD ставится тем же `terraform apply`
+
+После создания сервера `bootstrap.tf` сам запускает `infra/scripts/server-bootstrap.sh <ipv4>` (ресурс `terraform_data.bootstrap`, `local-exec`). Скрипт ждёт, пока k3s станет Ready, восстанавливает ключ Sealed Secrets, ставит ArgoCD и применяет `root-app`. Дальше ArgoCD сам разворачивает приложение, сертификаты и мониторинг из git (5-10 минут после окончания `apply`).
+
+- Выполняется на вашем компьютере: нужны ваш SSH-ключ и файл `~/.config/human-system-design/sealed-secrets-key.yaml`. В CI не работает (там `apply` и так не запускается).
+- Срабатывает только при создании или пересоздании сервера (`triggers_replace` по id сервера). Следующие `apply` его не трогают.
+- Перед запуском удаляется старая запись об этом IP в `~/.ssh/known_hosts`: у нового сервера новый ключ хоста, а IP прежний.
+- Если bootstrap упал, `apply` завершится ошибкой, а ресурс будет помечен как неудавшийся. Повторный `terraform apply` перезапустит только его (скрипт идемпотентный).
+- Отключить: `auto_bootstrap = false` в `terraform.tfvars` или `terraform apply -var auto_bootstrap=false`, тогда запускайте скрипт вручную: `infra/scripts/server-bootstrap.sh <ipv4>`.
+- Первый `apply` после появления этого ресурса на уже работающем сервере один раз выполнит bootstrap повторно: это безопасно, но если не нужно, добавьте `-var auto_bootstrap=false`.
+
 ## Доступ к кластеру с вашего компьютера
 
 Порт 6443 снаружи закрыт, поэтому через SSH-туннель (команда есть в `terraform output kubectl_tunnel`):
