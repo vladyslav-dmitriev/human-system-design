@@ -4,7 +4,7 @@ api:
   replicas: 1
   image:
     repository: ghcr.io/vladyslav-dmitriev/human-system-design-api
-    tag: sha-ee3cfaaf714589be6fb00ab8e9c31d5fd88c46b2
+    tag: sha-4a9288f605c426f8a4167382f20d16bd085658e3
     pullPolicy: IfNotPresent
   # Реальные ключи сторонних сервисов (Stripe, почта, R2 и т.д.) перекрывают заглушки из app-api.
   # SealedSecret app-api-overrides создаёт infra/scripts/seal-secrets.sh --overrides; без него секрет просто не подключается.
@@ -26,7 +26,7 @@ web:
   replicas: 1
   image:
     repository: ghcr.io/vladyslav-dmitriev/human-system-design-web
-    tag: sha-ee3cfaaf714589be6fb00ab8e9c31d5fd88c46b2
+    tag: sha-4a9288f605c426f8a4167382f20d16bd085658e3
     pullPolicy: IfNotPresent
   resources:
     requests:
