@@ -101,7 +101,7 @@ Alloy (`infra/helm/monitoring/values.yaml`): коллектор `alloy-receiver`
 2. Access policy: добавить токену скоуп `traces:write` (или выпустить новый).
 3. `infra/scripts/seal-secrets.sh --grafana --force` в своём терминале (вводятся три ID и токен), закоммитить обновлённый `infra/k8s/monitoring/grafana-cloud.yaml`.
 4. По желанию `terraform apply` в `infra/terraform/alerts` (дашборд «API Logs & Traces»).
-5. В Grafana: derived field в источнике Loki (регулярка `"trace_id":"(\w+)"`, внутренняя ссылка на Tempo) и «Trace to logs» в источнике Tempo (фильтр по `trace_id`). Проверено (2026-12-10): источники `grafanacloud-logs` и `grafanacloud-traces` provisioned и в интерфейсе не редактируются («cannot be modified using the UI»), поэтому связки делаем только через собственные `grafana_data_source` в Terraform (корень `infra/terraform/alerts`: Loki с derived field и Tempo с trace to logs, отдельные uid). Дашборд `api-logs-traces` при этом переключить на новые uid.
+5. Связки лог ↔ трейс: `infra/terraform/alerts/datasources.tf` создаёт свои источники `hsd-logs` (derived field `trace_id` → Tempo) и `hsd-traces` (trace to logs → Loki), потому что встроенные `grafanacloud-logs` и `grafanacloud-traces` provisioned и в интерфейсе не редактируются (проверено 2026-12-10). Перед `terraform apply` создать токен чтения (Cloud access policy со скоупами `logs:read` и `traces:read`) и передать его как `TF_VAR_cloud_read_token`; дашборд `api-logs-traces` переключён на `hsd-logs` и `hsd-traces`.
 
 ## Критерии приёмки
 

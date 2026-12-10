@@ -26,7 +26,7 @@
       },
       "datasource": {
         "type": "loki",
-        "uid": "grafanacloud-logs"
+        "uid": "hsd-logs"
       },
       "fieldConfig": {
         "defaults": {
@@ -39,7 +39,7 @@
           "refId": "A",
           "datasource": {
             "type": "loki",
-            "uid": "grafanacloud-logs"
+            "uid": "hsd-logs"
           },
           "queryType": "range",
           "expr": "sum(count_over_time({cluster=\"hsd-prod\", namespace=\"app\", container=\"api\"} | json | level >= 50 [1m]))",
@@ -59,7 +59,7 @@
       },
       "datasource": {
         "type": "loki",
-        "uid": "grafanacloud-logs"
+        "uid": "hsd-logs"
       },
       "fieldConfig": {
         "defaults": {
@@ -72,7 +72,7 @@
           "refId": "A",
           "datasource": {
             "type": "loki",
-            "uid": "grafanacloud-logs"
+            "uid": "hsd-logs"
           },
           "queryType": "range",
           "expr": "sum by (level) (count_over_time({cluster=\"hsd-prod\", namespace=\"app\", container=\"api\"} | json [1m]))",
@@ -92,7 +92,7 @@
       },
       "datasource": {
         "type": "loki",
-        "uid": "grafanacloud-logs"
+        "uid": "hsd-logs"
       },
       "options": {
         "showTime": true,
@@ -105,7 +105,7 @@
           "refId": "A",
           "datasource": {
             "type": "loki",
-            "uid": "grafanacloud-logs"
+            "uid": "hsd-logs"
           },
           "queryType": "range",
           "expr": "{cluster=\"hsd-prod\", namespace=\"app\", container=\"api\"} | json | level >= 40"
@@ -124,14 +124,14 @@
       },
       "datasource": {
         "type": "tempo",
-        "uid": "grafanacloud-traces"
+        "uid": "hsd-traces"
       },
       "targets": [
         {
           "refId": "A",
           "datasource": {
             "type": "tempo",
-            "uid": "grafanacloud-traces"
+            "uid": "hsd-traces"
           },
           "queryType": "traceql",
           "query": "{ resource.service.name = \"hsd-api\" && status = error }",
@@ -152,14 +152,14 @@
       },
       "datasource": {
         "type": "tempo",
-        "uid": "grafanacloud-traces"
+        "uid": "hsd-traces"
       },
       "targets": [
         {
           "refId": "A",
           "datasource": {
             "type": "tempo",
-            "uid": "grafanacloud-traces"
+            "uid": "hsd-traces"
           },
           "queryType": "traceql",
           "query": "{ resource.service.name = \"hsd-web\" }",

@@ -20,3 +20,33 @@ variable "cluster" {
   type        = string
   default     = "hsd-prod"
 }
+
+variable "cloud_read_token" {
+  description = "Токен Grafana Cloud со скоупами logs:read и traces:read для собственных источников Loki и Tempo (datasources.tf). Не коммитим: TF_VAR_cloud_read_token в окружении терминала."
+  type        = string
+  sensitive   = true
+}
+
+variable "loki_url" {
+  description = "Публичный адрес Loki стека Grafana Cloud."
+  type        = string
+  default     = "https://logs-prod-042.grafana.net"
+}
+
+variable "loki_user" {
+  description = "ID экземпляра Loki (логин basic auth)."
+  type        = string
+  default     = "1646339"
+}
+
+variable "tempo_url" {
+  description = "Публичный адрес Tempo стека Grafana Cloud (с суффиксом /tempo)."
+  type        = string
+  default     = "https://tempo-prod-30-prod-us-east-3.grafana.net/tempo"
+}
+
+variable "tempo_user" {
+  description = "ID экземпляра Traces (логин basic auth)."
+  type        = string
+  default     = "1640640"
+}
