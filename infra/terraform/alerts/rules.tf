@@ -93,7 +93,7 @@ locals {
         {
           name      = "PodMemoryNearLimit"
           summary   = "Контейнер в namespace app использует больше 90% своего лимита памяти (10 минут): скоро OOMKilled"
-          expr      = "max(container_memory_working_set_bytes{cluster=\"${local.c}\", namespace=\"app\", container!=\"\", container!=\"POD\"} / on(namespace, pod, container) kube_pod_container_resource_limits{cluster=\"${local.c}\", namespace=\"app\", resource=\"memory\"})"
+          expr      = "max(max by (namespace, pod, container) (container_memory_working_set_bytes{cluster=\"${local.c}\", namespace=\"app\", container!=\"\", container!=\"POD\"}) / on(namespace, pod, container) max by (namespace, pod, container) (kube_pod_container_resource_limits{cluster=\"${local.c}\", namespace=\"app\", resource=\"memory\"}))"
           op        = "gt"
           threshold = 0.9
           for       = "10m"
