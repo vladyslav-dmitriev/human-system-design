@@ -1,6 +1,7 @@
 import {
   Inject,
   Injectable,
+  Logger,
   OnModuleInit,
   OnModuleDestroy,
 } from '@nestjs/common';
@@ -74,6 +75,8 @@ export const createExtendedProxy = <T extends object>(
   });
 };
 
+const logger = new Logger('PrismaService');
+
 @Injectable()
 export class PrismaService
   extends PrismaClient
@@ -96,7 +99,10 @@ export class PrismaService
     try {
       await this.$connect();
     } catch (error) {
-      console.error('Database connection failed:', error);
+      logger.error(
+        'Database connection failed',
+        error instanceof Error ? error.stack : String(error),
+      );
       // Не обязательно бросать ошибку, если хотите, чтобы API всё равно стартовал
     }
   }
