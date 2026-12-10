@@ -1,5 +1,5 @@
 import { OnWorkerEvent, Processor, WorkerHost } from '@nestjs/bullmq';
-import { Inject, Logger } from '@nestjs/common';
+import { Inject, Logger, Optional } from '@nestjs/common';
 import { Job } from 'bullmq';
 import type Redis from 'ioredis';
 
@@ -10,6 +10,10 @@ import { InvoiceService } from '../../invoice';
 import { UserRepository } from '../../../user';
 import { FeatureRepository } from '../../feature';
 import { REDIS_CLIENT } from '../../../redis';
+import {
+  BusinessMetrics,
+  type PaymentType,
+} from '../../../metrics/collectors/business.metrics';
 import { type PaymentJobData, webhookEventKey } from './webhook-idempotency';
 
 @Processor(QUEUE.PaymentQueue)
@@ -26,11 +30,35 @@ export class PaymentProcessor extends WorkerHost {
     @Inject(FeatureRepository)
     private readonly featureRepository: FeatureRepository,
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
+    @Optional()
+    @Inject(BusinessMetrics)
+    private readonly businessMetrics?: BusinessMetrics,
   ) {
     super();
   }
 
-  process(job: Job<PaymentJobData>): Promise<void> {
+  /** Статус платежа считаем по каждой попытке; sync подписки платежом не является. */
+  async process(job: Job<PaymentJobData>): Promise<void> {
+    const jobs = QUEUE_JOB[QUEUE.PaymentQueue];
+    const type: PaymentType | null =
+      job.name === jobs.SubscriptionPurchase
+        ? 'subscription_purchase'
+        : job.name === jobs.SubscriptionUpgrade
+          ? 'subscription_upgrade'
+          : job.name === jobs.OneTimePurchase
+            ? 'one_time_purchase'
+            : null;
+
+    try {
+      await this.dispatch(job);
+      if (type) this.businessMetrics?.payment(type, 'succeeded');
+    } catch (error) {
+      if (type) this.businessMetrics?.payment(type, 'failed');
+      throw error;
+    }
+  }
+
+  private dispatch(job: Job<PaymentJobData>): Promise<void> {
     const jobs = QUEUE_JOB[QUEUE.PaymentQueue];
     const { object } = job.data;
 
@@ -61,6 +89,10 @@ export class PaymentProcessor extends WorkerHost {
     this.logger.error(
       `Payment job ${job?.id} (${job?.name}) failed, attempt ${job?.attemptsMade}/${attempts}: ${error.message}`,
     );
+
+    if (job && job.attemptsMade >= attempts) {
+      this.businessMetrics?.jobExhausted(QUEUE.PaymentQueue);
+    }
 
     // Задача исчерпала ретраи. Для ручного resend из дашборда Stripe освобождаем и ключ
     // идемпотентности, и саму задачу: jobId = event.id, и упавшая задача в Redis иначе

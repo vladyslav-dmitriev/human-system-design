@@ -4,6 +4,7 @@ import {
   HttpStatus,
   Injectable,
   Inject,
+  Optional,
   forwardRef,
 } from '@nestjs/common';
 import { createHash } from 'crypto';
@@ -25,6 +26,7 @@ import {
 import { UserRepository } from '../../user/user.repository';
 import { REDIS_CLIENT } from '../../redis';
 import { ErrorCode } from '../../../common/errors';
+import { BusinessMetrics } from '../../metrics/collectors/business.metrics';
 
 @Injectable()
 export class SmsService implements ISMSService {
@@ -34,6 +36,9 @@ export class SmsService implements ISMSService {
     private readonly userRepository: UserRepository,
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
     @Inject(ConfigService) private readonly configService: ConfigService,
+    @Optional()
+    @Inject(BusinessMetrics)
+    private readonly businessMetrics?: BusinessMetrics,
   ) {}
 
   /**
@@ -100,9 +105,31 @@ export class SmsService implements ISMSService {
   }
 
   async sendSmsCode(dto: { phoneNumber: string; userId?: string }) {
-    await this.consumeQuota(dto.phoneNumber, dto.userId);
+    try {
+      await this.consumeQuota(dto.phoneNumber, dto.userId);
+    } catch (error) {
+      if (
+        error instanceof HttpException &&
+        error.getStatus() === Number(HttpStatus.TOO_MANY_REQUESTS)
+      ) {
+        this.businessMetrics?.sms('twilio', 'rate_limited');
+      }
 
-    return this.smsProvider.sendSmsCode({ phoneNumber: dto.phoneNumber });
+      throw error;
+    }
+
+    try {
+      const result = await this.smsProvider.sendSmsCode({
+        phoneNumber: dto.phoneNumber,
+      });
+
+      this.businessMetrics?.sms('twilio', 'sent');
+
+      return result;
+    } catch (error) {
+      this.businessMetrics?.sms('twilio', 'failed');
+      throw error;
+    }
   }
 
   /**

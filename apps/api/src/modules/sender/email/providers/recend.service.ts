@@ -11,6 +11,7 @@ import { emailSendFailed } from './provider-error';
 
 @Injectable()
 export class RecendService implements IEmailService {
+  readonly providerName = 'resend';
   private readonly resend: Resend;
   private readonly defaultFrom: string | undefined;
 

@@ -1,12 +1,13 @@
 import { randomUUID } from 'crypto';
 import { OnWorkerEvent, Processor, WorkerHost } from '@nestjs/bullmq';
-import { Inject, Logger } from '@nestjs/common';
+import { Inject, Logger, Optional } from '@nestjs/common';
 import type { Job } from 'bullmq';
 
 import { QUEUE, QUEUE_JOB } from 'config/queue.config';
 import { StorageService } from '../storage';
 import { InvoiceRepository } from '../billing/invoice';
 import { EmailService } from '../sender/email';
+import { BusinessMetrics } from '../metrics/collectors/business.metrics';
 
 import { PdfService } from './pdf.service';
 
@@ -30,6 +31,9 @@ export class PdfProcessor extends WorkerHost {
     @Inject(InvoiceRepository)
     private readonly invoiceRepository: InvoiceRepository,
     @Inject(EmailService) private readonly emailService: EmailService,
+    @Optional()
+    @Inject(BusinessMetrics)
+    private readonly businessMetrics?: BusinessMetrics,
   ) {
     super();
   }
@@ -44,6 +48,10 @@ export class PdfProcessor extends WorkerHost {
 
   @OnWorkerEvent('failed')
   onFailed(job: Job | undefined, error: Error) {
+    if (job && job.attemptsMade >= (job.opts.attempts ?? 1)) {
+      this.businessMetrics?.jobExhausted(QUEUE.PdfQueue);
+    }
+
     this.logger.error(
       `Pdf job ${job?.id} failed, attempt ${job?.attemptsMade}/${job?.opts.attempts}: ${error.message}`,
     );

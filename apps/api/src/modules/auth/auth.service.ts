@@ -6,6 +6,7 @@ import {
   Inject,
   Injectable,
   Logger,
+  Optional,
   UnauthorizedException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
@@ -25,6 +26,7 @@ import { AuthRepository } from './auth.repository';
 import { UserRepository } from '../user';
 import { REDIS_CLIENT, bumpSessionVersion, getSessionVersion } from '../redis';
 import { ErrorCode } from '../../common/errors';
+import { BusinessMetrics } from '../metrics/collectors/business.metrics';
 
 const LOGIN_TICKET_PREFIX = 'login-ticket:';
 const LOGIN_TICKET_TTL_SECONDS = 300;
@@ -57,6 +59,9 @@ export class AuthService {
     private readonly emailVerification: EmailVerificationService,
     @Inject(SmsService) private readonly smsService: SmsService,
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
+    @Optional()
+    @Inject(BusinessMetrics)
+    private readonly businessMetrics?: BusinessMetrics,
   ) {}
 
   /** Возвращает id пользователя, если email и пароль верные. */
@@ -96,6 +101,7 @@ export class AuthService {
     );
 
     if (existingUser) {
+      this.businessMetrics?.registration('email_taken');
       throw new ConflictException({
         code: ErrorCode.AUTH_EMAIL_TAKEN,
         message: 'Email is already registered',
@@ -114,12 +120,14 @@ export class AuthService {
       });
 
       userId = user.id;
+      this.businessMetrics?.registration('created');
     } catch (error) {
       // Гонка двух регистраций с одним email
       if (
         error instanceof Prisma.PrismaClientKnownRequestError &&
         error.code === 'P2002'
       ) {
+        this.businessMetrics?.registration('email_taken');
         throw new ConflictException({
           code: ErrorCode.AUTH_EMAIL_TAKEN,
           message: 'Email is already registered',

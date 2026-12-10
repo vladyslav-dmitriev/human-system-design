@@ -6,5 +6,7 @@ export type EmailMessage = {
 };
 
 export interface IEmailService {
+  /** Имя провайдера для метрик и логов (`sendgrid`, `resend`) */
+  readonly providerName?: string;
   sendEmail(message: EmailMessage): Promise<void>;
 }

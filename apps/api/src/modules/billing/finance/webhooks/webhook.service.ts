@@ -3,6 +3,7 @@ import {
   Inject,
   Injectable,
   Logger,
+  Optional,
 } from '@nestjs/common';
 import type Redis from 'ioredis';
 
@@ -10,6 +11,7 @@ import { PaymentHandler } from './payment.handler';
 import { PaymentsService, type StripeTypes } from '../../payments';
 import { REDIS_CLIENT } from '../../../redis';
 import { ErrorCode } from '../../../../common/errors';
+import { BusinessMetrics } from '../../../metrics/collectors/business.metrics';
 import {
   WEBHOOK_EVENT_TTL_SECONDS,
   webhookEventKey,
@@ -24,6 +26,9 @@ export class WebhookService {
     private readonly paymentHandler: PaymentHandler,
     @Inject(PaymentsService) private readonly paymentsService: PaymentsService,
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
+    @Optional()
+    @Inject(BusinessMetrics)
+    private readonly businessMetrics?: BusinessMetrics,
   ) {}
 
   /**
@@ -40,6 +45,7 @@ export class WebhookService {
       this.logger.warn(
         `Stripe webhook rejected: ${error instanceof Error ? error.message : 'invalid signature'}`,
       );
+      this.businessMetrics?.stripeWebhook(undefined, 'invalid_signature');
       throw new BadRequestException({
         code: ErrorCode.VALIDATION_FAILED,
         message: 'Invalid webhook signature',
@@ -50,6 +56,7 @@ export class WebhookService {
 
     if (!enqueue) {
       this.logger.debug(`Stripe event ${event.type} ignored`);
+      this.businessMetrics?.stripeWebhook(event.type, 'ignored');
 
       return;
     }
@@ -66,13 +73,16 @@ export class WebhookService {
 
     if (claimed === null) {
       this.logger.log(`Stripe event ${event.id} already received, skipped`);
+      this.businessMetrics?.stripeWebhook(event.type, 'duplicate');
 
       return;
     }
 
     try {
       await enqueue();
+      this.businessMetrics?.stripeWebhook(event.type, 'accepted');
     } catch (error) {
+      this.businessMetrics?.stripeWebhook(event.type, 'enqueue_failed');
       // Не поставили в очередь: освобождаем ключ, чтобы повтор от Stripe (5xx) сработал
       await this.redis.del(key).catch(() => undefined);
       throw error;

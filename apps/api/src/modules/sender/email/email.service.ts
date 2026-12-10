@@ -1,11 +1,12 @@
 import { createHash } from 'crypto';
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bullmq';
 import type { Queue } from 'bullmq';
 import type Redis from 'ioredis';
 
 import { QUEUE, QUEUE_JOB } from 'config/queue.config';
 import { REDIS_CLIENT } from '../../redis';
+import { BusinessMetrics } from '../../metrics/collectors/business.metrics';
 import type { EmailMessage, IEmailService } from './email.interface';
 
 type Locale = 'uk' | 'en';
@@ -39,10 +40,22 @@ export class EmailService implements IEmailService {
     @Inject('EMAIL_PROVIDER') private readonly emailProvider: IEmailService,
     @InjectQueue(QUEUE.EmailQueue) private readonly emailQueue: Queue,
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
+    @Optional()
+    @Inject(BusinessMetrics)
+    private readonly businessMetrics?: BusinessMetrics,
   ) {}
 
-  sendEmail(message: EmailMessage): Promise<void> {
-    return this.emailProvider.sendEmail(message);
+  async sendEmail(message: EmailMessage): Promise<void> {
+    const provider = this.emailProvider.providerName;
+
+    try {
+      await this.emailProvider.sendEmail(message);
+    } catch (error) {
+      this.businessMetrics?.email(provider, 'failed');
+      throw error;
+    }
+
+    this.businessMetrics?.email(provider, 'sent');
   }
 
   /**
