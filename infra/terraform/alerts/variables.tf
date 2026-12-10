@@ -56,3 +56,9 @@ variable "prod_enabled" {
   type        = bool
   default     = true
 }
+
+variable "loki_datasource_uid" {
+  description = "UID встроенного источника Loki Grafana Cloud для правил по логам."
+  type        = string
+  default     = "grafanacloud-logs"
+}

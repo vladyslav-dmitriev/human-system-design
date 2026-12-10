@@ -12,6 +12,7 @@ locals {
       items = [
         {
           name      = "ApiDown"
+          dashboard = "api-overview"
           summary   = "api не отдаёт метрики: под не работает или недоступен"
           expr      = "max(up{cluster=\"${local.c}\", job=\"app\"})"
           op        = "lt"
@@ -22,6 +23,7 @@ locals {
         },
         {
           name      = "ApiHighErrorRate"
+          dashboard = "api-overview"
           summary   = "api: доля ответов 5xx выше 5% за 5 минут"
           expr      = "sum(rate(http_requests_total{cluster=\"${local.c}\", status=~\"5..\"}[5m])) / sum(rate(http_requests_total{cluster=\"${local.c}\"}[5m]))"
           op        = "gt"
@@ -32,6 +34,7 @@ locals {
         },
         {
           name      = "ApiHighLatencyP95"
+          dashboard = "api-overview"
           summary   = "api: p95 времени ответа выше 1 секунды (10 минут)"
           expr      = "histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{cluster=\"${local.c}\"}[5m])))"
           op        = "gt"
@@ -76,6 +79,64 @@ locals {
           severity  = "critical"
           # метрики нет, пока CronJob ни разу не отработал (первые сутки после пересоздания сервера): это не тревога
           no_data = "OK"
+        },
+        {
+          name      = "PodOOMKilled"
+          summary   = "Контейнер в namespace app убит по памяти (OOMKilled) и перезапустился за последние 10 минут: поднять лимит или искать утечку"
+          expr      = "sum(kube_pod_container_status_last_terminated_reason{cluster=\"${local.c}\", namespace=\"app\", reason=\"OOMKilled\"} * on(namespace, pod, container) group_left() (increase(kube_pod_container_status_restarts_total{cluster=\"${local.c}\", namespace=\"app\"}[10m]) > 0))"
+          op        = "gt"
+          threshold = 0
+          for       = "0s"
+          severity  = "critical"
+          no_data   = "OK"
+        },
+        {
+          name      = "PodMemoryNearLimit"
+          summary   = "Контейнер в namespace app использует больше 90% своего лимита памяти (10 минут): скоро OOMKilled"
+          expr      = "max(container_memory_working_set_bytes{cluster=\"${local.c}\", namespace=\"app\", container!=\"\", container!=\"POD\"} / on(namespace, pod, container) kube_pod_container_resource_limits{cluster=\"${local.c}\", namespace=\"app\", resource=\"memory\"})"
+          op        = "gt"
+          threshold = 0.9
+          for       = "10m"
+          severity  = "warning"
+          no_data   = "OK"
+        },
+        {
+          name      = "PostgresVolumeAlmostFull"
+          summary   = "Том (PVC) в namespace app заполнен больше чем на 85%: база или очередь перестанут писать"
+          expr      = "max(kubelet_volume_stats_used_bytes{cluster=\"${local.c}\", namespace=\"app\"} / kubelet_volume_stats_capacity_bytes{cluster=\"${local.c}\", namespace=\"app\"}) * 100"
+          op        = "gt"
+          threshold = 85
+          for       = "10m"
+          severity  = "critical"
+          no_data   = "OK"
+        },
+        {
+          name      = "MetricsPipelineDown"
+          summary   = "Метрики кластера перестали приходить в Grafana Cloud (нет ответа kubelet): Alloy или сеть сломались, остальные алерты слепы"
+          expr      = "max(up{cluster=\"${local.c}\", job=\"integrations/kubernetes/kubelet\"})"
+          op        = "lt"
+          threshold = 1
+          for       = "10m"
+          severity  = "critical"
+          no_data   = "Alerting"
+        },
+      ]
+    }
+
+    # Логи API (Loki): после включения JSON-логов поле level числовое (pino: 50 = error, 60 = fatal).
+    logs = {
+      interval = 60
+      items = [
+        {
+          name      = "ApiErrorLogsSpike"
+          summary   = "api: больше 5 записей уровня error и выше в логах за 5 минут"
+          loki      = true
+          expr      = "sum(count_over_time({cluster=\"${local.c}\", namespace=\"app\", container=\"api\"} | json | level >= 50 [5m]))"
+          op        = "gt"
+          threshold = 5
+          for       = "0s"
+          severity  = "warning"
+          no_data   = "OK"
         },
       ]
     }
@@ -171,9 +232,14 @@ resource "grafana_rule_group" "g" {
       exec_err_state = "Error"
       is_paused      = !var.prod_enabled
 
-      annotations = {
-        summary = rule.value.summary
-      }
+      annotations = merge(
+        {
+          summary     = rule.value.summary
+          runbook_url = "https://github.com/vladyslav-dmitriev/human-system-design/blob/main/docs/runbooks.md#${lower(rule.value.name)}"
+        },
+        # api-алерты ведут на дашборд API Overview
+        try(rule.value.dashboard, null) == null ? {} : { dashboard_url = "${var.grafana_url}/d/${rule.value.dashboard}" }
+      )
       labels = {
         severity = rule.value.severity
       }
@@ -181,14 +247,21 @@ resource "grafana_rule_group" "g" {
       # A: запрос в Prometheus
       data {
         ref_id         = "A"
-        datasource_uid = var.prometheus_datasource_uid
+        datasource_uid = try(rule.value.loki, false) ? var.loki_datasource_uid : var.prometheus_datasource_uid
 
         relative_time_range {
           from = 600
           to   = 0
         }
 
-        model = jsonencode({
+        model = try(rule.value.loki, false) ? jsonencode({
+          refId         = "A"
+          expr          = rule.value.expr
+          queryType     = "instant"
+          editorMode    = "code"
+          intervalMs    = 1000
+          maxDataPoints = 43200
+          }) : jsonencode({
           refId         = "A"
           expr          = rule.value.expr
           instant       = true
