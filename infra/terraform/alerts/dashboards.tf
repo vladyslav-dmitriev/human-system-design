@@ -7,9 +7,11 @@ resource "grafana_dashboard" "api_overview" {
 }
 
 # Дашборд «API Logs & Traces»: ошибки в логах (Loki, JSON-логи pino) и поиск трейсов (Tempo, TraceQL).
-# UID источников данных стандартные для Grafana Cloud (grafanacloud-logs, grafanacloud-traces): если у стека другие, поправьте в JSON.
+# Источники hsd-logs и hsd-traces создаёт datasources.tf (со связкой лог ↔ трейс), поэтому дашборд зависит от них.
 resource "grafana_dashboard" "api_logs_traces" {
   folder      = grafana_folder.hsd.uid
   config_json = file("${path.module}/dashboards/api-logs-traces.json")
   overwrite   = true
+
+  depends_on = [grafana_data_source.loki, grafana_data_source.tempo]
 }

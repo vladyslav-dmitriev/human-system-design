@@ -7,6 +7,7 @@
 - `rules.tf`: папка и группы правил (`api`, `kubernetes`, `uptime`, `node`). Запрос в Prometheus, затем `reduce last` и порог. Часть правил перенесена из старой заготовки kube-prometheus-stack (удалена).
 - `dashboards.tf` и `dashboards/api-overview.json`: дашборд «API Overview» (запросы, 5xx, p95, Redis, БД, память Node.js).
 - `dashboards/api-logs-traces.json`: дашборд «API Logs & Traces» (ошибки в JSON-логах из Loki, поиск трейсов в Tempo). Источники `grafanacloud-logs` и `grafanacloud-traces` (стандартные uid Grafana Cloud, при другом uid поправьте JSON); данные появляются после включения трейсинга и JSON-логов, см. `docs/observability.md`.
+- `datasources.tf`: собственные источники `hsd-logs` (Loki, derived field: `trace_id` в JSON-логе открывает трейс) и `hsd-traces` (Tempo, кнопка «Logs for this trace» ищет логи подов `app` по trace id). Встроенные `grafanacloud-*` в интерфейсе не редактируются, поэтому связка живёт на своих копиях. Нужен токен на чтение (см. ниже).
 - `contact.tf`: контакт `email-owner` (письмо на `alert_email`) и корневая политика уведомлений (группировка по `alertname`, повтор раз в 4 часа).
 
 Правила: `ApiDown`, `ApiHighErrorRate`, `ApiHighLatencyP95`, `PodNotReady`, `PodRestartingOften`, `PostgresBackupStale`, `SiteDown`, `ApiHealthDown`, `TlsCertificateExpiresSoon`, `NodeDiskAlmostFull`, `NodeMemoryHigh`.
@@ -22,9 +23,11 @@
    cp backend.hcl.example backend.hcl        # подставьте endpoint R2 как в ../backend.hcl, ключ уже prod/alerts.tfstate
    cp terraform.tfvars.example terraform.tfvars   # впишите alert_email
    ```
-3. Токены только в окружении этого окна терминала:
+3. Токен на чтение для `datasources.tf`: Grafana Cloud -> Access Policies -> Create access policy (скоупы `logs:read` и `traces:read`) -> Add token. Он нужен Grafana, чтобы ходить в Loki и Tempo стека.
+4. Токены только в окружении этого окна терминала:
    ```bash
    export GRAFANA_AUTH=glsa_...              # токен service account
+   export TF_VAR_cloud_read_token=glc_...    # токен чтения logs:read и traces:read
    export AWS_ACCESS_KEY_ID=...              # ключи R2 (state), как для остальных корней
    export AWS_SECRET_ACCESS_KEY=...
    terraform init -backend-config=backend.hcl
