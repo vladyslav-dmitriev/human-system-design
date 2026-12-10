@@ -79,3 +79,9 @@ variable "telegram_chat_id" {
   description = "ID чата Telegram, куда бот шлёт critical-алерты (число, у групп с минусом). Не коммитим: TF_VAR_telegram_chat_id в окружении терминала."
   type        = string
 }
+
+variable "usage_datasource_uid" {
+  description = "UID встроенного источника grafanacloud-usage (метрики grafanacloud_* об использовании лимитов Free) для правил группы limits."
+  type        = string
+  default     = "grafanacloud-usage"
+}

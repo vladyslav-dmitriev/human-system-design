@@ -1,0 +1,361 @@
+{
+  "uid": "grafana-cloud-usage",
+  "title": "Grafana Cloud: лимиты Free",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "5m",
+  "time": {
+    "from": "now-30d",
+    "to": "now"
+  },
+  "tags": [
+    "usage",
+    "limits"
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "type": "gauge",
+      "title": "Активные серии метрик, % лимита",
+      "description": "Текущее число активных серий к лимиту Free (10 тыс.). Алерт GrafanaCloudSeriesNearLimit при 80%.",
+      "gridPos": {
+        "h": 6,
+        "w": 8,
+        "x": 0,
+        "y": 0
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-usage"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.8
+              },
+              {
+                "color": "red",
+                "value": 0.95
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "showThresholdMarkers": true
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(grafanacloud_instance_active_series) / sum(grafanacloud_org_metrics_included_series)",
+          "legendFormat": ""
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "gauge",
+      "title": "Логи за месяц, % лимита",
+      "description": "Принято логов с начала расчётного месяца к лимиту 50 ГБ. Алерт GrafanaCloudLogsNearLimit при 80%.",
+      "gridPos": {
+        "h": 6,
+        "w": 8,
+        "x": 8,
+        "y": 0
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-usage"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.8
+              },
+              {
+                "color": "red",
+                "value": 0.95
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "showThresholdMarkers": true
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(grafanacloud_org_logs_usage) / sum(grafanacloud_org_logs_included_usage)",
+          "legendFormat": ""
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "gauge",
+      "title": "Трейсы за месяц, % лимита",
+      "description": "Принято трейсов с начала расчётного месяца к лимиту 50 ГБ. Алерт GrafanaCloudTracesNearLimit при 80%.",
+      "gridPos": {
+        "h": 6,
+        "w": 8,
+        "x": 16,
+        "y": 0
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-usage"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.8
+              },
+              {
+                "color": "red",
+                "value": 0.95
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "showThresholdMarkers": true
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(grafanacloud_org_traces_usage) / sum(grafanacloud_org_traces_included_usage)",
+          "legendFormat": ""
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Активные серии метрик",
+      "description": "Что подняло число серий, смотреть в Explore: topk(10, count by (__name__) ({cluster=\"hsd-prod\"})) в grafanacloud-prom.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 6
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-usage"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(grafanacloud_instance_active_series)",
+          "legendFormat": "активные серии"
+        },
+        {
+          "refId": "B",
+          "expr": "sum(grafanacloud_org_metrics_included_series)",
+          "legendFormat": "лимит Free"
+        },
+        {
+          "refId": "C",
+          "expr": "sum(grafanacloud_org_metrics_included_series) * 0.8",
+          "legendFormat": "порог алерта (80%)"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Логи и трейсы за месяц, ГБ",
+      "description": "Накопительно с начала расчётного месяца, обнуляется в его начале.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 6
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-usage"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "decgbytes",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(grafanacloud_org_logs_usage)",
+          "legendFormat": "логи, ГБ"
+        },
+        {
+          "refId": "B",
+          "expr": "sum(grafanacloud_org_traces_usage)",
+          "legendFormat": "трейсы, ГБ"
+        },
+        {
+          "refId": "C",
+          "expr": "sum(grafanacloud_org_logs_included_usage)",
+          "legendFormat": "лимит Free, ГБ"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Приём логов и трейсов, байт/с",
+      "description": "Скорость приёма сейчас: скачок после выката значит новый шумный источник.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 14
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-usage"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "Bps",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(grafanacloud_logs_instance_bytes_received_per_second)",
+          "legendFormat": "логи"
+        },
+        {
+          "refId": "B",
+          "expr": "sum(grafanacloud_traces_instance_bytes_received_per_second)",
+          "legendFormat": "трейсы"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Активные потоки логов (Loki)",
+      "description": "Кардинальность меток логов: рост значит, что в метки попало что-то лишнее.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 14
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-usage"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(grafanacloud_logs_instance_active_streams)",
+          "legendFormat": "потоки"
+        },
+        {
+          "refId": "B",
+          "expr": "sum(grafanacloud_logs_instance_limits{limit_name=\"max_global_streams_per_user\"})",
+          "legendFormat": "лимит потоков"
+        }
+      ]
+    }
+  ],
+  "timezone": "browser",
+  "editable": true
+}

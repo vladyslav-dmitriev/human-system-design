@@ -96,6 +96,14 @@ applicationObservability:
       http:
         enabled: true
         port: 4318
+  traces:
+    filters:
+      # Отбрасываем спаны readiness-пробы kubelet: GET / каждые 10 секунд (2-3 мс, без рендера страницы).
+      # Они давали большинство трейсов hsd-web и тратили лимит трейсов Free. Пользовательские страницы
+      # приходят на /en и другие локали (проверено по трейсам в Tempo 2026-12-10), поэтому их фильтр не задевает.
+      # Условие OTTL; пробу меняете (путь в infra/helm/app/templates/web.yaml) - поправьте и здесь.
+      span:
+        - 'attributes["http.method"] == "GET" and attributes["http.target"] == "/"'
 
 collectors:
   alloy-metrics:

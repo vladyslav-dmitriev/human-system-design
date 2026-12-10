@@ -181,7 +181,7 @@ Gauge'и очередей считаются в момент скрейпа `/me
 
 Сейчас в `infra/terraform/alerts/rules.tf` 11 правил (доступность, 5xx, p95, поды, бэкап, диск, память узла, TLS) и один канал: письмо `email-owner` с группировкой по папке и `severity` (одна авария даёт одно письмо), повтор `critical` раз в 12 часов, `warning` и встроенные проверки Synthetic Monitoring раз в сутки (по анализу писем за 27.11–10.12 прежний повтор раз в 4 часа дал около 280 писем от четырёх правил). Прод выключается `terraform destroy` для экономии, поэтому в `infra/terraform/alerts` есть переключатель `prod_enabled` (пауза правил и mute timing для проверок Synthetic Monitoring на время простоя); порядок: `destroy` прода, затем `apply -var prod_enabled=false`; `apply` прода, затем (когда поды Ready) `apply` без переменной. Заведены ли правила в самой Grafana, проверяется в Alerting → Alert rules (папка `human-system-design (prod)`); применяются `terraform apply` в `infra/terraform/alerts`.
 
-Сделано (PR `cc/alerts-runbooks`, 2026-12-10): `PodOOMKilled`, `PodMemoryNearLimit`, `PostgresVolumeAlmostFull`, `MetricsPipelineDown` (сторож на `up` kubelet, `no_data = Alerting`), `ApiErrorLogsSpike` (LogQL по `level >= 50`), аннотации `runbook_url` (на разделы `docs/runbooks.md`) и `dashboard_url` у api-алертов. Затем (PR `cc/alerts-queues-payments`): группа `queues` (`RabbitMQDown`, `RabbitMQNoConsumers`, `RabbitMQBacklog`, `QueueOldestJobTooOld`, `QueueJobsExhausted`) и группа `business` (`StripeWebhookEnqueueFailed`, `StripeWebhookInvalidSignature`, `PaymentsFailing`, `EmailSendFailing`, `SmsSendFailing`, `StripeWebhooksSilent`), дашборды `dependencies` и `business`. `StripeWebhooksSilent` выключено по умолчанию (`payments_silence_alert`), пока платежи не идут регулярно. Затем (PR `cc/alerts-telegram`): второй канал для `critical`, Telegram (`telegram-owner`). Не сделано из списка ниже: SSR web, лимиты Free.
+Сделано (PR `cc/alerts-runbooks`, 2026-12-10): `PodOOMKilled`, `PodMemoryNearLimit`, `PostgresVolumeAlmostFull`, `MetricsPipelineDown` (сторож на `up` kubelet, `no_data = Alerting`), `ApiErrorLogsSpike` (LogQL по `level >= 50`), аннотации `runbook_url` (на разделы `docs/runbooks.md`) и `dashboard_url` у api-алертов. Затем (PR `cc/alerts-queues-payments`): группа `queues` (`RabbitMQDown`, `RabbitMQNoConsumers`, `RabbitMQBacklog`, `QueueOldestJobTooOld`, `QueueJobsExhausted`) и группа `business` (`StripeWebhookEnqueueFailed`, `StripeWebhookInvalidSignature`, `PaymentsFailing`, `EmailSendFailing`, `SmsSendFailing`, `StripeWebhooksSilent`), дашборды `dependencies` и `business`. `StripeWebhooksSilent` выключено по умолчанию (`payments_silence_alert`), пока платежи не идут регулярно. Затем (PR `cc/alerts-telegram`): второй канал для `critical`, Telegram (`telegram-owner`). Затем (PR `cc/obs-limits-ssr-probes`): `WebSsrErrorLogs` (LogQL по логам контейнера `web`, группа `logs`), группа `limits` (`GrafanaCloudSeriesNearLimit`, `GrafanaCloudLogsNearLimit`, `GrafanaCloudTracesNearLimit`: 80% лимитов Free по метрикам источника `grafanacloud-usage`), дашборд `grafana-cloud-usage`, фильтр спанов проб k8s в Alloy `alloy-receiver`.
 
 Доработки api к этим алертам (2026-12-10): (1) автопереподключение к RabbitMQ: после обрыва или недоступного брокера при старте `RabbitMQConnection` повторяет подключение с паузой 5, 10, 20, 30 с (потолок 30 с, лог первой неудачи и каждой 10-й), `RabbitMQService` после каждого подключения заново объявляет обменники, очереди, биндинги и регистрирует консьюмеров; ручной `rollout restart` после `RabbitMQDown` и `RabbitMQNoConsumers` больше не нужен; (2) инициализация меток счётчиков нулём при старте (`BusinessMetrics.onModuleInit`, `QueueMetrics.onModuleInit`): `increase()` видит первое событие после рестарта для `bullmq_jobs_exhausted_total`, `stripe_webhook_events_total`, `payments_total`, `user_registrations_total`, `emails_total`, `sms_total`; +41 серия из закрытых списков меток (около 2,7 тыс. из 10 тыс. активных серий Free становятся примерно 2,74 тыс.).
 
@@ -192,9 +192,9 @@ Gauge'и очередей считаются в момент скрейпа `/me
 - OOMKilled и память api близка к лимиту (`container_memory_working_set_bytes` против limit), в том числе после поднятия лимита до 512 Mi.
 - Заполнение тома Postgres (PVC, `kubelet_volume_stats_*`), а не только корня узла.
 - Всплеск ошибок в логах (LogQL по `level >= 50`) после включения JSON-логов.
-- Ошибки SSR в web (когда появятся метрики или спаны).
+- Ошибки SSR в web: сделано (`WebSsrErrorLogs`, по логам: у web нет `/metrics`, а строк в логах мало, каждая значима).
 - «Сторож» мониторинга: алерт на пропажу данных Alloy (`absent(...)` или `up == 0`), потому что правила с `no_data = OK` при пустом ответе молчат; сейчас пропажу ловит только `ApiDown`.
-- Лимиты Free: число активных серий, объём логов и трейсов (см. ниже).
+- Лимиты Free: сделано (`limits`, см. «Контроль лимитов Free»).
 
 Доставка и качество алертов:
 
@@ -205,15 +205,23 @@ Gauge'и очередей считаются в момент скрейпа `/me
 
 ## Runbooks
 
-Файл `docs/runbooks.md` создан (раздел на каждый из 27 алертов, заголовок равен имени алерта, ссылка идёт в аннотацию `runbook_url`): по разделу на алерт, 5–10 строк. Что означает, как проверить (дашборд, команда `kubectl`, запрос в Loki/Tempo), типичные причины, что делать, когда эскалировать (для проекта с одним владельцем: когда откатывать релиз). Начать с критичных: `ApiDown`, `ApiHighErrorRate`, `SiteDown`, `PostgresBackupStale`, `PodRestartingOften`, очереди, платежи. Ссылки на разделы идут в аннотацию `runbook`.
+Файл `docs/runbooks.md` создан (раздел на каждый из 31 алерт, заголовок равен имени алерта, ссылка идёт в аннотацию `runbook_url`): по разделу на алерт, 5–10 строк. Что означает, как проверить (дашборд, команда `kubectl`, запрос в Loki/Tempo), типичные причины, что делать, когда эскалировать (для проекта с одним владельцем: когда откатывать релиз). Начать с критичных: `ApiDown`, `ApiHighErrorRate`, `SiteDown`, `PostgresBackupStale`, `PodRestartingOften`, очереди, платежи. Ссылки на разделы идут в аннотацию `runbook`.
 
 ## Контроль лимитов Free
 
 Тариф Grafana Cloud Free: 10 тыс. активных серий метрик, 50 ГБ логов и 50 ГБ трейсов в месяц, хранение 14 дней. После включения трейсов и новых метрик (очереди, бизнес-счётчики, RabbitMQ):
 
-- посмотреть в портале Grafana Cloud (Usage) число серий, объём логов и трейсов; включить уведомления об использовании;
-- панель «Использование» на дашборде Server & Kubernetes (метрики `grafanacloud_*` из встроенного источника usage, если доступны на тарифе);
-- при росте: снизить `OTEL_TRACES_SAMPLER_ARG`, отфильтровать лишние серии в Alloy, сократить уровень логов (`LOG_LEVEL`).
+Сделано (проверено на живых данных 2026-12-10, источник `grafanacloud-usage` доступен на Free, шаг метрик 1 минута):
+
+- серии: `grafanacloud_instance_active_series` (текущее число) против `grafanacloud_org_metrics_included_series` (10000); на момент проверки около 3,2-3,4 тыс.;
+- логи: `grafanacloud_org_logs_usage` (ГБ с начала расчётного месяца, обнуляется в его начале) против `grafanacloud_org_logs_included_usage` (50);
+- трейсы: `grafanacloud_org_traces_usage` против `grafanacloud_org_traces_included_usage` (50);
+- скорость приёма и потоки Loki для дашборда: `grafanacloud_logs_instance_bytes_received_per_second`, `grafanacloud_traces_instance_bytes_received_per_second`, `grafanacloud_logs_instance_active_streams`;
+- алерты группы `limits` на 80% (`rules.tf`), дашборд `grafana-cloud-usage` (`infra/terraform/alerts/dashboards/grafana-usage.json`), runbooks в `docs/runbooks.md`. Источник данных правил задаётся `usage_datasource_uid` (по умолчанию `grafanacloud-usage`).
+
+При росте: снизить `OTEL_TRACES_SAMPLER_ARG`, отфильтровать лишние серии в Alloy, сократить уровень логов (`LOG_LEVEL`). Уведомления об использовании в самом портале Grafana Cloud (Usage) можно дополнительно включить вручную.
+
+Фильтр проб: `applicationObservability.traces.filters.span` в `infra/helm/monitoring/values.yaml` отбрасывает спаны `GET /` (readiness-проба web раз в 10 секунд, 2-3 мс), их было около половины трейсов `hsd-web`. Страницы пользователей и проверки Synthetic Monitoring приходят на `/en` и сохраняются.
 
 ## SLO (опционально)
 
