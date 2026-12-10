@@ -3,7 +3,12 @@ export interface RabbitMQConfig {
   exchange: string;
   exchangeType: 'direct' | 'topic' | 'fanout' | 'headers';
   prefetch: number;
+  /** Пауза перед первой повторной попыткой подключения, мс; дальше удваивается. */
   reconnectInterval: number;
+  /** Потолок паузы между попытками подключения, мс (по умолчанию 30000). */
+  maxReconnectInterval?: number;
+  /** Писать в лог первую и каждую N-ю неудачную попытку подключения (по умолчанию 10). */
+  reconnectLogEvery?: number;
   maxRetries: number;
   retryDelay: number;
   heartbeat?: number;
@@ -25,6 +30,8 @@ const defaultConfig: RabbitMQConfig = {
   exchangeType: 'topic',
   prefetch: 1,
   reconnectInterval: 5000,
+  maxReconnectInterval: 30000,
+  reconnectLogEvery: 10,
   maxRetries: 5,
   retryDelay: 5000,
   heartbeat: 30,

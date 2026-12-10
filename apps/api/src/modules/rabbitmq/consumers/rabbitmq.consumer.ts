@@ -1,4 +1,4 @@
-import { Message } from 'amqplib';
+import { Channel, Message } from 'amqplib';
 import { EventEmitter } from 'events';
 
 import type {
@@ -25,6 +25,13 @@ export class RabbitMQConsumer extends EventEmitter {
   }
 
   async register(options: ConsumeOptions): Promise<void> {
+    // Повторный вызов (например, после переподключения до сброса) не должен
+    // создавать второго консьюмера на ту же очередь
+    if (this.consumerTags.has(options.queue)) {
+      this.logger.debug(`ℹ️ Консьюмер для "${options.queue}" уже запущен`);
+      return;
+    }
+
     try {
       const channel = await this.connection.getChannel();
       const { queue, routingKey, handler, noAck = false, prefetch } = options;
@@ -61,15 +68,22 @@ export class RabbitMQConsumer extends EventEmitter {
         `🔗 Очередь "${queue}" привязана к "${this.config.exchange}" с ключом "${routingKey}"`,
       );
 
+      // Тег известен только после consume(), а отмена может прийти позже: берём из ссылки
+      const consumerTagRef: { value?: string } = {};
       const consumerTag = await channel.consume(
         queue,
         (msg: Message | null) => {
-          if (!msg) return;
-          void this.processMessage(msg, handler, queue, noAck);
+          if (!msg) {
+            // Брокер сам отменил консьюмера (очередь удалена, смена лидера и т.п.)
+            this.handleCancelled(queue, consumerTagRef.value);
+            return;
+          }
+          void this.processMessage(channel, msg, handler, queue, noAck);
         },
         { noAck },
       );
 
+      consumerTagRef.value = consumerTag.consumerTag;
       this.consumerTags.set(queue, consumerTag.consumerTag);
       this.logger.info(`👂 Консьюмер запущен для "${queue}"`);
 
@@ -92,13 +106,38 @@ export class RabbitMQConsumer extends EventEmitter {
     return Promise.resolve();
   }
 
-  private async processMessage(
+  /**
+   * Подтверждения идут в тот же канал, из которого пришла доставка: после переподключения
+   * `connection.getChannel()` вернул бы новый канал, а ack чужого delivery tag закрывает его
+   * ошибкой PRECONDITION_FAILED. Если канал уже закрыт, брокер сам вернёт сообщение в очередь.
+   */
+  private processMessage(
+    channel: Channel,
     msg: Message,
     handler: MessageHandler,
     queue: string,
     noAck: boolean,
   ): Promise<void> {
-    const channel = await this.connection.getChannel();
+    const messageId = msg.properties.messageId as string | undefined;
+
+    return this.handleMessage(channel, msg, handler, queue, noAck).catch(
+      (error: unknown) => {
+        // Сюда попадает только сбой самого подтверждения: не даём ему стать unhandled rejection
+        this.logger.warn(
+          `⚠️ Не удалось подтвердить сообщение из "${queue}" (${messageId ?? 'без id'}), брокер вернёт его в очередь`,
+          { error: error instanceof Error ? error.message : 'unknown error' },
+        );
+      },
+    );
+  }
+
+  private async handleMessage(
+    channel: Channel,
+    msg: Message,
+    handler: MessageHandler,
+    queue: string,
+    noAck: boolean,
+  ): Promise<void> {
     const messageId = msg.properties.messageId as string | undefined;
 
     try {
@@ -128,22 +167,46 @@ export class RabbitMQConsumer extends EventEmitter {
 
       // Вызываем обработчик
       await handler(content, metadata);
-
-      // Подтверждаем обработку
-      if (!noAck) {
-        channel.ack(msg);
-      }
-
-      this.logger.debug(`✅ Сообщение обработано из "${queue}"`);
-      this.emit('processed', { queue, messageId });
     } catch (error: unknown) {
       this.logger.error(`❌ Ошибка обработки сообщения из "${queue}":`, error);
       if (!noAck) {
         // Отклоняем и возвращаем в очередь
         channel.nack(msg, false, true);
       }
-      this.emit('error', { queue, error, messageId });
+      // emit('error') без слушателя бросает исключение: событие шлём, только если его кто-то ждёт
+      if (this.listenerCount('error') > 0) {
+        this.emit('error', { queue, error, messageId });
+      }
+      return;
     }
+
+    // Подтверждаем обработку. Сбой ack (канал закрыт при обрыве) — не ошибка обработчика:
+    // сообщение не теряется, брокер вернёт его в очередь, поэтому nack не нужен
+    if (!noAck) {
+      channel.ack(msg);
+    }
+
+    this.logger.debug(`✅ Сообщение обработано из "${queue}"`);
+    this.emit('processed', { queue, messageId });
+  }
+
+  /** Консьюмера отменил брокер: забываем тег, чтобы владелец мог зарегистрировать заново. */
+  private handleCancelled(queue: string, consumerTag?: string): void {
+    if (this.consumerTags.get(queue) === consumerTag) {
+      this.consumerTags.delete(queue);
+    }
+
+    this.logger.warn(`⚠️ Брокер отменил консьюмера для "${queue}"`);
+    this.emit('cancelled', { queue });
+  }
+
+  /**
+   * Соединение потеряно: теги консьюмеров больше недействительны. Очищаем их, чтобы
+   * `register()` после переподключения заново подписал очереди (на старом канале отменять нечего).
+   * Пауза очередей (`pause()`) — решение владельца, переподключение её не снимает.
+   */
+  resetConsumers(): void {
+    this.consumerTags.clear();
   }
 
   async stop(queue: string): Promise<void> {

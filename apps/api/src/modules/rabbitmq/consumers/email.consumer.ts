@@ -1,4 +1,4 @@
-import { Injectable, OnModuleInit } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 
 import { RabbitMQConsumer } from './rabbitmq.consumer';
 import { RabbitMQConfig } from '../rabbitmq.config';
@@ -7,35 +7,31 @@ import { QUEUES } from '../constants/queues.constants';
 import type { ConsumedMessageMetadata } from '../types/rabbitmq.types';
 
 @Injectable()
-export class EmailConsumer extends RabbitMQConsumer implements OnModuleInit {
+export class EmailConsumer extends RabbitMQConsumer {
   constructor(connection: RabbitMQConnection, config: RabbitMQConfig) {
     super(connection, config);
   }
 
-  async onModuleInit() {
-    await this.registerAll();
-  }
-
+  /**
+   * Регистрирует консьюмеров почтовых очередей. Вызывает RabbitMQService после каждого
+   * (пере)подключения, поэтому ошибка пробрасывается: владелец повторит подключение с паузой.
+   */
   async registerAll() {
-    try {
-      await this.register({
-        queue: QUEUES.EMAIL_HIGH.name,
-        routingKey: QUEUES.EMAIL_HIGH.routingKey,
-        handler: (content, metadata) => this.handleEmail(content, metadata),
-        prefetch: 1,
-      });
+    await this.register({
+      queue: QUEUES.EMAIL_HIGH.name,
+      routingKey: QUEUES.EMAIL_HIGH.routingKey,
+      handler: (content, metadata) => this.handleEmail(content, metadata),
+      prefetch: 1,
+    });
 
-      await this.register({
-        queue: QUEUES.EMAIL_MEDIUM.name,
-        routingKey: QUEUES.EMAIL_MEDIUM.routingKey,
-        handler: (content, metadata) => this.handleEmail(content, metadata),
-        prefetch: 1,
-      });
+    await this.register({
+      queue: QUEUES.EMAIL_MEDIUM.name,
+      routingKey: QUEUES.EMAIL_MEDIUM.routingKey,
+      handler: (content, metadata) => this.handleEmail(content, metadata),
+      prefetch: 1,
+    });
 
-      this.logger.info('✅ EmailConsumer successful register');
-    } catch (error) {
-      this.logger.error('❌ Error registration EmailConsumer:', error);
-    }
+    this.logger.info('✅ EmailConsumer successful register');
   }
 
   private handleEmail(message: unknown, metadata: ConsumedMessageMetadata) {

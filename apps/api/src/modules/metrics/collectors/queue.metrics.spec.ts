@@ -144,4 +144,16 @@ describe('QueueMetrics', () => {
 
     expect(text).toContain('bullmq_queue_waiting{queue="email-queue"} 9');
   });
+
+  it('при старте создаёт серии bullmq_jobs_exhausted_total нулём для всех очередей', async () => {
+    const queue = () => fakeQueue({});
+
+    build(queue(), queue(), queue()).onModuleInit();
+
+    expect(await sample(metrics, 'bullmq_jobs_exhausted_total')).toEqual({
+      [QUEUE.EmailQueue]: 0,
+      [QUEUE.PdfQueue]: 0,
+      [QUEUE.PaymentQueue]: 0,
+    });
+  });
 });
