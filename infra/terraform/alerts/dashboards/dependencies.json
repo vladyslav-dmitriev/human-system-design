@@ -251,7 +251,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "bullmq_queue_waiting{cluster=\"hsd-prod\"}",
+          "expr": "max by (queue) (bullmq_queue_waiting{cluster=\"hsd-prod\"})",
           "legendFormat": "{{queue}}"
         }
       ]
@@ -292,7 +292,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "bullmq_queue_active{cluster=\"hsd-prod\"}",
+          "expr": "max by (queue) (bullmq_queue_active{cluster=\"hsd-prod\"})",
           "legendFormat": "{{queue}}"
         }
       ]
@@ -333,7 +333,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "bullmq_queue_oldest_waiting_age_seconds{cluster=\"hsd-prod\"}",
+          "expr": "max by (queue) (bullmq_queue_oldest_waiting_age_seconds{cluster=\"hsd-prod\"})",
           "legendFormat": "{{queue}}"
         }
       ]
@@ -374,7 +374,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "bullmq_queue_failed{cluster=\"hsd-prod\"}",
+          "expr": "max by (queue) (bullmq_queue_failed{cluster=\"hsd-prod\"})",
           "legendFormat": "failed {{queue}}"
         },
         {
