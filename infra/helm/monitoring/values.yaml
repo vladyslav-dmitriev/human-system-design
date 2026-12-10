@@ -34,12 +34,12 @@ destinations:
       namespace: monitoring
 
   # Трейсы приложений (Grafana Cloud Traces / Tempo): принимает только traces по gRPC.
-  # TODO: подставьте OTLP-эндпоинт Traces вашего стека (Grafana Cloud -> стек -> Tempo -> Details, вид
-  # https://tempo-prod-NN-prod-<регион>.grafana.net:443) и ID экземпляра Traces в SealedSecret (ключ tempo-username).
+  # Эндпоинт Tempo стека (хост из источника данных grafanacloud-traces, публичный адрес OTLP gRPC) и ID экземпляра Traces
+  # в SealedSecret (ключ tempo-username, `infra/scripts/seal-secrets.sh --grafana --force`).
   grafana-cloud-traces:
     type: otlp
     protocol: grpc
-    url: https://tempo-prod-REPLACE-prod-REPLACE.grafana.net:443
+    url: https://tempo-prod-30-prod-us-east-3.grafana.net:443
     metrics:
       enabled: false
     logs:
