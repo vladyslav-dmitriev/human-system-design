@@ -97,11 +97,11 @@ Alloy (`infra/helm/monitoring/values.yaml`): коллектор `alloy-receiver`
 
 ## Ручные шаги (токены вводит человек)
 
-1. Grafana Cloud → стек → Tempo → Details: взять OTLP-эндпоинт Traces (вид `https://tempo-prod-NN-prod-<регион>.grafana.net:443`) и ID экземпляра Traces. Подставить эндпоинт в `destinations.grafana-cloud-traces.url` (сейчас в `values.yaml` стоит заглушка `tempo-prod-REPLACE-prod-REPLACE`).
+1. Grafana Cloud → стек → Tempo → Details: взять OTLP-эндпоинт Traces (вид `https://tempo-prod-NN-prod-<регион>.grafana.net:443`) и ID экземпляра Traces. Эндпоинт подставлен в `destinations.grafana-cloud-traces.url`: `https://tempo-prod-30-prod-us-east-3.grafana.net:443` (хост взят из источника `grafanacloud-traces`; если Tempo ответит 404 или отказом, сверить адрес на странице Details в портале).
 2. Access policy: добавить токену скоуп `traces:write` (или выпустить новый).
 3. `infra/scripts/seal-secrets.sh --grafana --force` в своём терминале (вводятся три ID и токен), закоммитить обновлённый `infra/k8s/monitoring/grafana-cloud.yaml`.
 4. По желанию `terraform apply` в `infra/terraform/alerts` (дашборд «API Logs & Traces»).
-5. В Grafana: derived field в источнике Loki (регулярка `"trace_id":"(\w+)"`, внутренняя ссылка на Tempo) и «Trace to logs» в источнике Tempo (фильтр по `trace_id`). Если встроенные источники Grafana Cloud не редактируются, создать собственные через `grafana_data_source` в Terraform.
+5. В Grafana: derived field в источнике Loki (регулярка `"trace_id":"(\w+)"`, внутренняя ссылка на Tempo) и «Trace to logs» в источнике Tempo (фильтр по `trace_id`). Проверено (2026-12-10): источники `grafanacloud-logs` и `grafanacloud-traces` provisioned и в интерфейсе не редактируются («cannot be modified using the UI»), поэтому связки делаем только через собственные `grafana_data_source` в Terraform (корень `infra/terraform/alerts`: Loki с derived field и Tempo с trace to logs, отдельные uid). Дашборд `api-logs-traces` при этом переключить на новые uid.
 
 ## Критерии приёмки
 
