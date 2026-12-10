@@ -221,7 +221,7 @@ Gauge'и очередей считаются в момент скрейпа `/me
 
 При росте: снизить `OTEL_TRACES_SAMPLER_ARG`, отфильтровать лишние серии в Alloy, сократить уровень логов (`LOG_LEVEL`). Уведомления об использовании в самом портале Grafana Cloud (Usage) можно дополнительно включить вручную.
 
-Фильтр проб: `applicationObservability.traces.filters.span` в `infra/helm/monitoring/values.yaml` отбрасывает спаны `GET /` (readiness-проба web раз в 10 секунд, 2-3 мс), их было около половины трейсов `hsd-web`. Страницы пользователей и проверки Synthetic Monitoring приходят на `/en` и сохраняются.
+Фильтр проб: `applicationObservability.traces.filters.span` в `infra/helm/monitoring/values.yaml` отбрасывает спаны `GET /api/healthz` (readiness-проба web раз в 10 секунд, роут `apps/web/app/api/healthz/route.ts`). Раньше проба ходила на `/`, kubelet шёл по редиректу на `/en`, и в Tempo попадали два трейса с рендером главной на каждую пробу (фильтр только по `/` оставлял `GET /en`). Страницы пользователей и проверки Synthetic Monitoring приходят на `/en` и сохраняются.
 
 ## SLO (опционально)
 
