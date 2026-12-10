@@ -53,6 +53,30 @@ spec:
         fsGroup: 101
         seccompProfile:
           type: RuntimeDefault
+      initContainers:
+        # fsGroup заставляет kubelet выдавать группе права на файлы тома при каждом монтировании,
+        # и .erlang.cookie становится 0660. Erlang отказывается стартовать с такими правами
+        # ("Cookie file ... must be accessible by owner only"), под уходит в CrashLoopBackOff
+        # при любом пересоздании. Возвращаем 0600 (владелец тома - тот же uid 100).
+        - name: fix-cookie-perms
+          image: {{ .Values.rabbitmq.image | quote }}
+          command:
+            - sh
+            - -c
+            - 'if [ -f /var/lib/rabbitmq/.erlang.cookie ]; then chmod 600 /var/lib/rabbitmq/.erlang.cookie; fi'
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 32Mi
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/rabbitmq
       containers:
         - name: rabbitmq
           image: {{ .Values.rabbitmq.image | quote }}
