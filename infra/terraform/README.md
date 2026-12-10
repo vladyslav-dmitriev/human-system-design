@@ -28,7 +28,7 @@ terraform apply
 
 Если сервер уже был создан без постоянного IP, `plan` покажет пересоздание сервера (`must be replaced`): у него сменится IP. Данных на нём ещё нет, поэтому это безопасно. После пересоздания SSH может ругаться на смену ключа хоста: уберите старую запись `ssh-keygen -R <ip>`.
 
-Обычный цикл занятий: `terraform destroy` и `terraform apply` в `infra/terraform` (IP остаётся). `terraform destroy` в `ip/` намеренно упрётся в защиту: чтобы удалить адрес, поставьте `protect = false`, выполните `apply`, затем `destroy`.
+Обычный цикл занятий: `terraform destroy` и `terraform apply` в `infra/terraform` (IP остаётся). Вместе с ними переключайте алерты (`infra/terraform/alerts`): после `destroy` `terraform apply -var prod_enabled=false`, после `apply` прода и готовности подов `terraform apply` (по умолчанию `true`). Иначе прод в выключенном состоянии шлёт письма `ApiDown`, `SiteDown`, `ApiHealthDown` и от проверок Synthetic Monitoring. `terraform destroy` в `ip/` намеренно упрётся в защиту: чтобы удалить адрес, поставьте `protect = false`, выполните `apply`, затем `destroy`.
 
 ## DNS в Cloudflare (`dns.tf`)
 

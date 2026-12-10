@@ -169,6 +169,7 @@ resource "grafana_rule_group" "g" {
 
       no_data_state  = rule.value.no_data
       exec_err_state = "Error"
+      is_paused      = !var.prod_enabled
 
       annotations = {
         summary = rule.value.summary
