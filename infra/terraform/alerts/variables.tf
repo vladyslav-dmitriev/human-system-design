@@ -50,3 +50,9 @@ variable "tempo_user" {
   type        = string
   default     = "1640640"
 }
+
+variable "prod_enabled" {
+  description = "Поднят ли прод. false на время, пока прод выключен (terraform destroy в infra/terraform): правила ставятся на паузу, письма от встроенных проверок Synthetic Monitoring глушатся. true после terraform apply прода, когда поды уже Ready."
+  type        = bool
+  default     = true
+}

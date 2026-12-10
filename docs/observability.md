@@ -161,7 +161,7 @@ Alloy (`infra/helm/monitoring/values.yaml`): коллектор `alloy-receiver`
 
 ## Алерты (следующий этап)
 
-Сейчас в `infra/terraform/alerts/rules.tf` 11 правил (доступность, 5xx, p95, поды, бэкап, диск, память узла, TLS) и один канал: письмо `email-owner` с группировкой по `alertname` и повтором раз в 4 часа. Заведены ли правила в самой Grafana, проверяется в Alerting → Alert rules (папка `human-system-design (prod)`); применяются `terraform apply` в `infra/terraform/alerts`.
+Сейчас в `infra/terraform/alerts/rules.tf` 11 правил (доступность, 5xx, p95, поды, бэкап, диск, память узла, TLS) и один канал: письмо `email-owner` с группировкой по папке и `severity` (одна авария даёт одно письмо), повтор `critical` раз в 12 часов, `warning` и встроенные проверки Synthetic Monitoring раз в сутки (по анализу писем за 27.11–10.12 прежний повтор раз в 4 часа дал около 280 писем от четырёх правил). Прод выключается `terraform destroy` для экономии, поэтому в `infra/terraform/alerts` есть переключатель `prod_enabled` (пауза правил и mute timing для проверок Synthetic Monitoring на время простоя); порядок: `destroy` прода, затем `apply -var prod_enabled=false`; `apply` прода, затем (когда поды Ready) `apply` без переменной. Заведены ли правила в самой Grafana, проверяется в Alerting → Alert rules (папка `human-system-design (prod)`); применяются `terraform apply` в `infra/terraform/alerts`.
 
 Что добавить (по убыванию пользы; правила пишутся вместе с метриками из раздела про дашборды):
 
