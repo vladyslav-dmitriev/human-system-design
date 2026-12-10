@@ -167,6 +167,38 @@
           "tableType": "traces"
         }
       ]
+    },
+    {
+      "id": 6,
+      "type": "logs",
+      "title": "Ошибки серверного рендера web (строки с Error, unhandled; алерт WebSsrErrorLogs)",
+      "gridPos": {
+        "h": 10,
+        "w": 24,
+        "x": 0,
+        "y": 30
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "hsd-logs"
+      },
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending",
+        "enableLogDetails": true
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "hsd-logs"
+          },
+          "queryType": "range",
+          "expr": "{cluster=\"hsd-prod\", namespace=\"app\", container=\"web\"} |~ \"(Error|Exception|unhandled|uncaught|⨯)\" !~ \"^ +at \""
+        }
+      ]
     }
   ]
 }

@@ -143,6 +143,15 @@ p95 времени ответа выше 1 секунды 10 минут.
 3. По `trace_id` из записи открыть трейс и найти причину. Единичные ошибки клиента (4xx) сюда не попадают, это уровень 40.
 4. Если ошибок много, а `ApiHighErrorRate` не сработал, речь про фоновые задачи (очереди, письма, платежи): смотреть `context` в записи.
 
+## WebSsrErrorLogs
+
+В логах web (Next.js, контейнер `web`) больше 3 строк об ошибках (`Error`, `Exception`, `unhandled`, `uncaught`, `⨯`) за 10 минут. Web пишет обычный текст (не JSON) и штатных строк почти не пишет, поэтому любая такая строка значит ошибку серверного рендера, server action или необработанное исключение. Один сбой печатает несколько строк (сообщение, стек `    at ...`, `Read more`); стек в запрос не попадает, так что считается примерно одна строка на ошибку.
+
+1. Посмотреть строки: Loki `{cluster="hsd-prod", namespace="app", container="web"} |~ "(Error|Exception|unhandled|uncaught|⨯)" !~ "^ +at "` или панель «Ошибки серверного рендера web» на дашборде «API Logs & Traces». Полный текст со стеком: `kubectl -n app logs deploy/app-web --since=15m`.
+2. `Failed to find Server Action` / `Server Reference ID did not match`: страница в браузере осталась от старого релиза и вызывает server action, которого в новом образе уже нет. Бывает единичными строками сразу после выката и проходит само после обновления страницы; если идёт без выката, проверить, что у web нет двух разных версий образа (`kubectl -n app get pods -o wide`).
+3. Ошибки при каждом запросе страницы: трейс `hsd-web` с ошибкой в Tempo (`{ resource.service.name = "hsd-web" && status = error }`), чаще всего недоступен api (`ApiDown`, `ApiHighErrorRate`) или упал серверный компонент после релиза. После свежего релиза откатить образ.
+4. `SiteDown` и `PodRestartingOften` одновременно: web падает целиком, смотреть `kubectl -n app logs deploy/app-web --previous`.
+
 ## RabbitMQ
 
 Дашборд «Dependencies: очереди и RabbitMQ» в папке `human-system-design (prod)`. Метрики RabbitMQ приходят скрейпом порта 15692 (job `rabbitmq`).
@@ -236,3 +245,33 @@ p95 времени ответа выше 1 секунды 10 минут.
 1. В Stripe (Developers → Webhooks) проверить, что endpoint активен и доставки не отключены из-за ошибок.
 2. Адрес endpoint совпадает с продом (`terraform output` / ingress), сертификат валиден (`TlsCertificateExpiresSoon`).
 3. Если платежей не было по делу (тихая неделя), снизить окно или выключить правило.
+
+## Лимиты Grafana Cloud Free
+
+Три алерта группы `limits` срабатывают при 80% лимитов тарифа Free и берут данные из встроенного источника `grafanacloud-usage`; лимиты читаются из самих метрик (`grafanacloud_org_*_included_*`). Дашборд «Grafana Cloud: лимиты Free» в папке `human-system-design (prod)`. После превышения лимита Grafana Cloud начинает отбрасывать данные (или переводит на платный план), поэтому реагировать надо до 100%.
+
+## GrafanaCloudSeriesNearLimit
+
+Активных серий метрик больше 80% лимита (8 тыс. из 10 тыс.) 15 минут. Показатель текущий, а не накопительный: после удаления лишних серий он падает сам через несколько минут.
+
+1. Что выросло: Explore (`grafanacloud-prom`), `topk(10, count by (__name__) ({cluster="hsd-prod"}))` и `topk(10, count by (job) ({cluster="hsd-prod"}))`. Раздел «Cardinality management» в Grafana Cloud даёт то же по интерфейсу.
+2. Типичные причины: новые метрики приложения с неограниченной меткой (id, путь с параметрами), подключённый скрейп с сотнями серий (RabbitMQ, node-exporter), массовые перезапуски подов (у каждого пода свои серии).
+3. Отфильтровать лишнее в `infra/helm/monitoring/values.yaml` (`metricsTuning.excludeMetrics` у нужной фичи, образец: `erlang_vm_.*` у `annotationAutodiscovery`) или убрать метку в коде api. Старые серии перестают считаться активными примерно через 20-30 минут после того, как данные прекратили приходить.
+4. Жёсткий лимит приёма на стороне Grafana Cloud выше (15 тыс. на стек), но на Free сверх 10 тыс. начинается платное использование.
+
+## GrafanaCloudLogsNearLimit
+
+За текущий расчётный месяц принято больше 80% лимита логов (40 ГБ из 50 ГБ). Накопительный показатель: сам не падает до начала следующего месяца.
+
+1. Что льёт: Explore (`grafanacloud-logs`), `sum by (namespace, container) (bytes_over_time({cluster="hsd-prod"}[1h]))`, затем строки самого шумного контейнера. Скорость приёма сейчас: панель «Приём логов и трейсов» на дашборде лимитов.
+2. Частые виновники: повторяющаяся ошибка в цикле (см. `ApiErrorLogsSpike`, `WebSsrErrorLogs`), `LOG_LEVEL=debug` в проде, access-логи проб и `/metrics`.
+3. Снизить `LOG_LEVEL` (`infra/helm/app/values-prod.yaml`), добавить `stage.drop` для шумных строк в `podLogsViaLoki.extraLogProcessingStages` в `infra/helm/monitoring/values.yaml`. Хранение 14 дней, поэтому удаление уже принятого ничего не вернёт.
+4. Если логи нужны и объём вырос по делу, обсудить платный план: сверх лимита Free логи тарифицируются.
+
+## GrafanaCloudTracesNearLimit
+
+За текущий расчётный месяц принято больше 80% лимита трейсов (40 ГБ из 50 ГБ). Накопительный показатель, обнуляется в начале месяца.
+
+1. Скорость приёма: панель «Приём логов и трейсов» на дашборде лимитов; что именно льётся: Explore (`grafanacloud-traces`), поиск `{ resource.service.name = "hsd-web" }` и `hsd-api`, сортировка по числу спанов.
+2. Снизить долю сэмплирования: `OTEL_TRACES_SAMPLER_ARG` (сейчас `"1.0"`, то есть 100%) в `config.api` и `config.web` в `infra/helm/app/values-prod.yaml`, например `"0.2"`.
+3. Отбросить шум в Alloy `alloy-receiver`: в `infra/helm/monitoring/values.yaml` у `applicationObservability.traces.filters.span` уже убраны спаны readiness-пробы `GET /`; по тому же образцу добавить фильтры (условия OTTL) для других шумных спанов.

@@ -29,3 +29,11 @@ resource "grafana_dashboard" "business" {
   config_json = file("${path.module}/dashboards/business.json")
   overwrite   = true
 }
+
+# Дашборд «Grafana Cloud: лимиты Free»: активные серии, логи и трейсы за месяц против лимитов тарифа.
+# Источник grafanacloud-usage встроенный, метрики grafanacloud_* появляются в нём сами.
+resource "grafana_dashboard" "grafana_cloud_usage" {
+  folder      = grafana_folder.hsd.uid
+  config_json = file("${path.module}/dashboards/grafana-usage.json")
+  overwrite   = true
+}

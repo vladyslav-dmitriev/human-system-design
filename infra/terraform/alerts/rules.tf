@@ -138,6 +138,67 @@ locals {
           severity  = "warning"
           no_data   = "OK"
         },
+        {
+          # web (Next.js) пишет в stdout обычный текст, JSON нет, а штатных строк в логах почти нет (запросы не логируются),
+          # поэтому любая строка с Error/Exception/unhandled/uncaught/⨯ - ошибка серверного рендера или server action.
+          # Одна ошибка печатается несколькими строками (сообщение, стек "    at ...", ссылка Read more), стек отсекается
+          # фильтром, поэтому считается примерно одна строка на ошибку. За 13 дней было 6 ошибок, максимум 2 за 10 минут.
+          name      = "WebSsrErrorLogs"
+          summary   = "web: больше 3 записей об ошибках серверного рендера (Error, unhandled) в логах за 10 минут"
+          loki      = true
+          expr      = "sum(count_over_time({cluster=\"${local.c}\", namespace=\"app\", container=\"web\"} |~ \"(Error|Exception|unhandled|uncaught|⨯)\" !~ \"^ +at \" [10m]))"
+          op        = "gt"
+          threshold = 3
+          for       = "0s"
+          severity  = "warning"
+          no_data   = "OK"
+        },
+      ]
+    }
+
+    # Лимиты Grafana Cloud Free (10 тыс. активных серий, 50 ГБ логов и 50 ГБ трейсов в месяц): метрики использования
+    # лежат в источнике grafanacloud-usage (var.usage_datasource_uid), отдельном от grafanacloud-prom. Серии показывают текущее
+    # число, логи и трейсы накапливаются с начала расчётного месяца (ГБ) и обнуляются в его начале. Лимиты берём из
+    # самих метрик (grafanacloud_org_*_included_*), чтобы не зашивать цифры. Порог 80% оставляет время до превышения.
+    limits = {
+      interval = 300
+      items = [
+        {
+          name      = "GrafanaCloudSeriesNearLimit"
+          dashboard = "grafana-cloud-usage"
+          summary   = "Grafana Cloud: активных серий метрик больше 80% лимита Free (10 тыс.): найти и отфильтровать лишние серии, иначе метрики перестанут приниматься"
+          usage     = true
+          expr      = "sum(grafanacloud_instance_active_series) / sum(grafanacloud_org_metrics_included_series)"
+          op        = "gt"
+          threshold = 0.8
+          for       = "15m"
+          severity  = "warning"
+          no_data   = "OK"
+        },
+        {
+          name      = "GrafanaCloudLogsNearLimit"
+          dashboard = "grafana-cloud-usage"
+          summary   = "Grafana Cloud: за этот месяц принято больше 80% лимита логов Free (50 ГБ): снизить LOG_LEVEL или отфильтровать логи в Alloy"
+          usage     = true
+          expr      = "sum(grafanacloud_org_logs_usage) / sum(grafanacloud_org_logs_included_usage)"
+          op        = "gt"
+          threshold = 0.8
+          for       = "0s"
+          severity  = "warning"
+          no_data   = "OK"
+        },
+        {
+          name      = "GrafanaCloudTracesNearLimit"
+          dashboard = "grafana-cloud-usage"
+          summary   = "Grafana Cloud: за этот месяц принято больше 80% лимита трейсов Free (50 ГБ): снизить OTEL_TRACES_SAMPLER_ARG или отфильтровать спаны в Alloy"
+          usage     = true
+          expr      = "sum(grafanacloud_org_traces_usage) / sum(grafanacloud_org_traces_included_usage)"
+          op        = "gt"
+          threshold = 0.8
+          for       = "0s"
+          severity  = "warning"
+          no_data   = "OK"
+        },
       ]
     }
 
@@ -383,9 +444,10 @@ resource "grafana_rule_group" "g" {
       }
 
       # A: запрос в Prometheus
+      # Источник: Loki для правил по логам, grafanacloud-usage для лимитов Free, иначе Prometheus кластера
       data {
         ref_id         = "A"
-        datasource_uid = try(rule.value.loki, false) ? var.loki_datasource_uid : var.prometheus_datasource_uid
+        datasource_uid = try(rule.value.loki, false) ? var.loki_datasource_uid : try(rule.value.usage, false) ? var.usage_datasource_uid : var.prometheus_datasource_uid
 
         relative_time_range {
           from = 600
