@@ -9,6 +9,17 @@ resource "grafana_contact_point" "email" {
   }
 }
 
+# Второй канал для critical: сообщение в Telegram. Токен бота и chat_id вводит человек (TF_VAR_*), в git их нет.
+resource "grafana_contact_point" "telegram" {
+  name = "telegram-owner"
+
+  telegram {
+    token                   = var.telegram_bot_token
+    chat_id                 = var.telegram_chat_id
+    disable_resolve_message = false
+  }
+}
+
 # Пока прод выключен (prod_enabled = false), письма от встроенных проверок Synthetic Monitoring глушим целый день:
 # сами проверки продолжают падать, потому что сайта нет. Наши правила в это время стоят на паузе (is_paused в rules.tf).
 resource "grafana_mute_timing" "prod_off" {
@@ -22,7 +33,7 @@ resource "grafana_mute_timing" "prod_off" {
   }
 }
 
-# Корневая политика: все алерты уходят на email. Группируем по папке и severity: одна авария (сайт недоступен) даёт одно письмо
+# Корневая политика: все алерты уходят на email, critical ещё и в Telegram. Группируем по папке и severity: одна авария (сайт недоступен) даёт одно письмо
 # со списком сработавших правил, а не по письму на каждое. Раньше группировали по alertname и повторяли раз в 4 часа:
 # с 27.11 по 10.12 (прод не отдавал метрики) пришло около 280 писем от четырёх правил.
 resource "grafana_notification_policy" "root" {
@@ -56,5 +67,34 @@ resource "grafana_notification_policy" "root" {
     contact_point   = grafana_contact_point.email.name
     group_by        = ["grafana_folder", "severity"]
     repeat_interval = "24h"
+  }
+
+  # Critical: письмо и Telegram. Корневой контакт получает алерт, только если ни один дочерний маршрут не совпал, поэтому
+  # письмо для critical задаём явным маршрутом с continue = true, а следом идёт маршрут в Telegram. Оба стоят после маршрута
+  # Synthetic Monitoring: он совпал первым и не продолжает, так что встроенные проверки (у них тоже может быть severity = critical)
+  # остаются только на email. Правила на паузе при prod_enabled = false ничего не шлют, mute timing нужен на случай «хвостов» уже
+  # сработавших алертов и повторов.
+  policy {
+    matcher {
+      label = "severity"
+      match = "="
+      value = "critical"
+    }
+    contact_point   = grafana_contact_point.email.name
+    group_by        = ["grafana_folder", "severity"]
+    repeat_interval = "12h"
+    continue        = true
+  }
+
+  policy {
+    matcher {
+      label = "severity"
+      match = "="
+      value = "critical"
+    }
+    contact_point   = grafana_contact_point.telegram.name
+    group_by        = ["grafana_folder", "severity"]
+    repeat_interval = "12h"
+    mute_timings    = var.prod_enabled ? [] : [grafana_mute_timing.prod_off.name]
   }
 }

@@ -5,6 +5,7 @@
 Общее:
 
 - kubectl на проде работает через SSH на сервере: `ssh deploy@<ip сервера> 'sudo k3s kubectl -n app get pods'`. IP: `terraform output ipv4` в `infra/terraform` (адрес не меняется между `destroy` и `apply`).
+- Алерты `critical` дублируются в Telegram (контакт `telegram-owner`), `warning` приходят только письмом. Если в Telegram тихо, а письма идут: проверьте токен и chat_id (Grafana -> Alerting -> Contact points -> `telegram-owner` -> Test) и что боту писали первым сообщением.
 - Прод намеренно выключается `terraform destroy`. Если алерты пришли, а прод выключен, значит забыт шаг `terraform apply -var prod_enabled=false` в `infra/terraform/alerts` (см. `infra/terraform/README.md`).
 - Дашборд API Overview, Explore (Prometheus `grafanacloud-prom`, Loki `grafanacloud-logs`, Tempo `grafanacloud-traces`) и дашборд «API Logs & Traces» в папке `human-system-design (prod)`.
 - Ошибка со свежим релизом: откатить образ (`infra/helm/app/values-prod.yaml`, предыдущий `sha-...` из истории коммитов `chore(deploy)`), ArgoCD выкатит его сам.
