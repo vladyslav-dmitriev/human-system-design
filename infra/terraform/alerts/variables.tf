@@ -68,3 +68,14 @@ variable "payments_silence_alert" {
   type        = bool
   default     = false
 }
+
+variable "telegram_bot_token" {
+  description = "Токен Telegram-бота (BotFather) для critical-алертов. Не коммитим: TF_VAR_telegram_bot_token в окружении терминала (read -rs)."
+  type        = string
+  sensitive   = true
+}
+
+variable "telegram_chat_id" {
+  description = "ID чата Telegram, куда бот шлёт critical-алерты (число, у групп с минусом). Не коммитим: TF_VAR_telegram_chat_id в окружении терминала."
+  type        = string
+}
