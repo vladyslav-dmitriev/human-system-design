@@ -52,7 +52,7 @@ spec:
           {{- end }}
           readinessProbe:
             httpGet:
-              path: /
+              path: /api/healthz
               port: http
             periodSeconds: 10
             timeoutSeconds: 5

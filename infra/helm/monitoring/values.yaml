@@ -98,12 +98,13 @@ applicationObservability:
         port: 4318
   traces:
     filters:
-      # Отбрасываем спаны readiness-пробы kubelet: GET / каждые 10 секунд (2-3 мс, без рендера страницы).
-      # Они давали большинство трейсов hsd-web и тратили лимит трейсов Free. Пользовательские страницы
-      # приходят на /en и другие локали (проверено по трейсам в Tempo 2026-12-10), поэтому их фильтр не задевает.
-      # Условие OTTL; пробу меняете (путь в infra/helm/app/templates/web.yaml) - поправьте и здесь.
+      # Отбрасываем спаны readiness-пробы kubelet: GET /api/healthz каждые 10 секунд (infra/helm/app/templates/web.yaml).
+      # Раньше проба ходила на / и kubelet шёл по редиректу на /en, из-за чего в Tempo было по два трейса
+      # с полным рендером главной раз в 10 секунд. Страницы пользователей и проверки Synthetic Monitoring
+      # приходят на /en и другие локали, поэтому фильтр их не задевает.
+      # Условие OTTL; пробу меняете - поправьте и здесь.
       span:
-        - 'attributes["http.method"] == "GET" and attributes["http.target"] == "/"'
+        - 'attributes["http.method"] == "GET" and attributes["http.target"] == "/api/healthz"'
 
 collectors:
   alloy-metrics:
