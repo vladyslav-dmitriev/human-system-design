@@ -1,6 +1,6 @@
 # Трейсы и JSON-логи с traceId (OpenTelemetry → Alloy → Grafana Cloud)
 
-Статус (2026-12-03): план утверждён. Готова часть infra (PR 72). Код api и web и включение на проде отложены до сброса лимитов, чек-лист в разделе «Что осталось сделать».
+Статус (2026-12-10): план утверждён. Часть infra смержена (PR 72, 2026-12-08), но в `values.yaml` остаётся заглушка Tempo-эндпоинта, а ключ `tempo-username` в SealedSecret нужно добавить вручную (раздел «Ручные шаги»). Код API и web в работе (отдельные ветки и PR). Код api и web и включение на проде отложены до сброса лимитов, чек-лист в разделе «Что осталось сделать».
 
 ## Цель
 
@@ -97,11 +97,11 @@ Alloy (`infra/helm/monitoring/values.yaml`): коллектор `alloy-receiver`
 
 ## Ручные шаги (токены вводит человек)
 
-1. Grafana Cloud → стек → Tempo → Details: взять OTLP-эндпоинт Traces (вид `https://tempo-prod-NN-prod-<регион>.grafana.net:443`) и ID экземпляра Traces. Подставить эндпоинт в `destinations.grafana-cloud-traces.url` (сейчас в `values.yaml` стоит заглушка `tempo-prod-REPLACE-prod-REPLACE`).
+1. Grafana Cloud → стек → Tempo → Details: взять OTLP-эндпоинт Traces (вид `https://tempo-prod-NN-prod-<регион>.grafana.net:443`) и ID экземпляра Traces. Эндпоинт подставлен в `destinations.grafana-cloud-traces.url`: `https://tempo-prod-30-prod-us-east-3.grafana.net:443` (хост взят из источника `grafanacloud-traces`; если Tempo ответит 404 или отказом, сверить адрес на странице Details в портале).
 2. Access policy: добавить токену скоуп `traces:write` (или выпустить новый).
 3. `infra/scripts/seal-secrets.sh --grafana --force` в своём терминале (вводятся три ID и токен), закоммитить обновлённый `infra/k8s/monitoring/grafana-cloud.yaml`.
 4. По желанию `terraform apply` в `infra/terraform/alerts` (дашборд «API Logs & Traces»).
-5. В Grafana: derived field в источнике Loki (регулярка `"trace_id":"(\w+)"`, внутренняя ссылка на Tempo) и «Trace to logs» в источнике Tempo (фильтр по `trace_id`). Если встроенные источники Grafana Cloud не редактируются, создать собственные через `grafana_data_source` в Terraform.
+5. В Grafana: derived field в источнике Loki (регулярка `"trace_id":"(\w+)"`, внутренняя ссылка на Tempo) и «Trace to logs» в источнике Tempo (фильтр по `trace_id`). Проверено (2026-12-10): источники `grafanacloud-logs` и `grafanacloud-traces` provisioned и в интерфейсе не редактируются («cannot be modified using the UI»), поэтому связки делаем только через собственные `grafana_data_source` в Terraform (корень `infra/terraform/alerts`: Loki с derived field и Tempo с trace to logs, отдельные uid). Дашборд `api-logs-traces` при этом переключить на новые uid.
 
 ## Критерии приёмки
 
@@ -159,9 +159,51 @@ Alloy (`infra/helm/monitoring/values.yaml`): коллектор `alloy-receiver`
 
 Порядок: сначала метрики (backend, devops), затем дашборды 2–4 в Terraform, затем проверка на живых данных. Алерты на очереди, платежи и «тишину» делаются вместе с этими метриками (отдельный пункт, в `rules.tf`).
 
+## Алерты (следующий этап)
+
+Сейчас в `infra/terraform/alerts/rules.tf` 11 правил (доступность, 5xx, p95, поды, бэкап, диск, память узла, TLS) и один канал: письмо `email-owner` с группировкой по `alertname` и повтором раз в 4 часа. Заведены ли правила в самой Grafana, проверяется в Alerting → Alert rules (папка `human-system-design (prod)`); применяются `terraform apply` в `infra/terraform/alerts`.
+
+Что добавить (по убыванию пользы; правила пишутся вместе с метриками из раздела про дашборды):
+
+- Очередь застряла: глубина и возраст самой старой задачи в `email-queue`, `pdf-queue`, `payment-queue`.
+- Платежи и Stripe: доля ошибок вебхуков; «тишина» (нет успешных платежей N часов в рабочее время, порог подобрать по реальному трафику).
+- OOMKilled и память api близка к лимиту (`container_memory_working_set_bytes` против limit), в том числе после поднятия лимита до 512 Mi.
+- Заполнение тома Postgres (PVC, `kubelet_volume_stats_*`), а не только корня узла.
+- Всплеск ошибок в логах (LogQL по `level >= 50`) после включения JSON-логов.
+- Ошибки SSR в web (когда появятся метрики или спаны).
+- «Сторож» мониторинга: алерт на пропажу данных Alloy (`absent(...)` или `up == 0`), потому что правила с `no_data = OK` при пустом ответе молчат; сейчас пропажу ловит только `ApiDown`.
+- Лимиты Free: число активных серий, объём логов и трейсов (см. ниже).
+
+Доставка и качество алертов:
+
+- Для `critical` добавить второй канал (Telegram или Slack, contact point в `contact.tf`), письмо оставить для `warning`; в политике `notification_policy` маршрут по метке `severity`. Токен бота и chat id вводит человек, в git их нет.
+- В каждый алерт добавить аннотации `dashboard` (ссылка на дашборд) и `runbook` (ссылка на раздел `docs/runbooks.md`). Для этого расширить `dynamic "rule"` в `rules.tf` полем `annotations` из `locals`.
+- Один раз проверить доставку: кнопка Test на контакте и учебный сбой (убить под api, убедиться, что письмо и push пришли и что после восстановления пришло «resolved»).
+- Правило качества: алерт должен быть срочным, действенным и понятным; если на него нечего ответить, это панель дашборда, а не алерт.
+
+## Runbooks
+
+Файл `docs/runbooks.md`: по разделу на каждый алерт, 5–10 строк. Что означает, как проверить (дашборд, команда `kubectl`, запрос в Loki/Tempo), типичные причины, что делать, когда эскалировать (для проекта с одним владельцем: когда откатывать релиз). Начать с критичных: `ApiDown`, `ApiHighErrorRate`, `SiteDown`, `PostgresBackupStale`, `PodRestartingOften`, очереди, платежи. Ссылки на разделы идут в аннотацию `runbook`.
+
+## Контроль лимитов Free
+
+Тариф Grafana Cloud Free: 10 тыс. активных серий метрик, 50 ГБ логов и 50 ГБ трейсов в месяц, хранение 14 дней. После включения трейсов и новых метрик (очереди, бизнес-счётчики, RabbitMQ):
+
+- посмотреть в портале Grafana Cloud (Usage) число серий, объём логов и трейсов; включить уведомления об использовании;
+- панель «Использование» на дашборде Server & Kubernetes (метрики `grafanacloud_*` из встроенного источника usage, если доступны на тарифе);
+- при росте: снизить `OTEL_TRACES_SAMPLER_ARG`, отфильтровать лишние серии в Alloy, сократить уровень логов (`LOG_LEVEL`).
+
+## SLO (опционально)
+
+Один SLO на доступность (например, 99.5% успешных запросов за 30 дней по `http_requests_total`) и один на задержку (95% запросов быстрее 1 с). Алерт по скорости сжигания бюджета ошибок (быстрое и медленное окно) вместо россыпи порогов 5xx и p95. Делать после накопления данных хотя бы за 2–4 недели.
+
+## Ошибки приложения (опционально)
+
+Sentry или аналог для исключений в api и web: стектрейсы, группировка, релизы. Дополняет Grafana (логи и трейсы), не заменяет её. Решение отдельное (ещё один сервис, ключи, политика PII), в этот план не входит, пока пользователь не решит.
+
 ## Вне объёма (следующие этапы)
 
-BullMQ-спаны и контекст через очереди; логи web в JSON; браузерный RUM (Grafana Faro); трейсинг Traefik; алерты по логам и spanmetrics; exemplars метрик; tail-based сэмплинг; локальный стек в docker-compose; `traceId` в теле ошибок API (меняет контракт web↔api).
+BullMQ-спаны и контекст через очереди; логи web в JSON; тюнинг сэмплинга трейсов после недели работы; браузерный RUM (Grafana Faro); трейсинг Traefik; алерты по логам и spanmetrics; exemplars метрик; tail-based сэмплинг; локальный стек в docker-compose; `traceId` в теле ошибок API (меняет контракт web↔api).
 
 ## Проверка
 

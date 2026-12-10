@@ -1,32 +1,45 @@
+import { Logger } from '@nestjs/common';
+
+/**
+ * Обёртка над Nest `Logger`: вывод идёт через общий логгер приложения (pino, JSON,
+ * с trace_id), а не через console. Контекст = имя компонента RabbitMQ.
+ */
 export class RabbitMQLogger {
-  private readonly context: string;
+  private readonly logger: Logger;
 
   constructor(context: string = 'RabbitMQ') {
-    this.context = context;
+    this.logger = new Logger(context);
   }
 
-  private formatMessage(level: string, message: string, meta?: any): string {
-    const timestamp = new Date().toISOString();
+  private formatMessage(message: string, meta?: any): string {
     const metaStr = meta ? ` ${JSON.stringify(meta)}` : '';
 
-    return `[${timestamp}] [${level}] [${this.context}] ${message}${metaStr}`;
+    return `${message}${metaStr}`;
   }
 
   info(message: string, meta?: any): void {
-    console.log(this.formatMessage('INFO', message, meta));
+    this.logger.log(this.formatMessage(message, meta));
   }
 
   warn(message: string, meta?: any): void {
-    console.warn(this.formatMessage('WARN', message, meta));
+    this.logger.warn(this.formatMessage(message, meta));
   }
 
   error(message: string, error?: any): void {
-    console.error(this.formatMessage('ERROR', message, error));
+    if (error instanceof Error) {
+      // JSON.stringify(Error) даёт `{}`: сообщение в текст, стек отдельным аргументом
+      this.logger.error(
+        this.formatMessage(message, { message: error.message }),
+        error.stack,
+      );
+
+      return;
+    }
+
+    this.logger.error(this.formatMessage(message, error));
   }
 
   debug(message: string, meta?: any): void {
-    if (process.env.NODE_ENV !== 'production') {
-      console.debug(this.formatMessage('DEBUG', message, meta));
-    }
+    this.logger.debug(this.formatMessage(message, meta));
   }
 }

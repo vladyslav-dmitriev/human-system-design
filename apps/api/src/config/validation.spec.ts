@@ -22,6 +22,21 @@ describe('env validation', () => {
     ).toBeUndefined();
   });
 
+  describe('LOG_LEVEL', () => {
+    it.each(['fatal', 'error', 'warn', 'info', 'debug', 'trace', ''])(
+      'accepts %p',
+      (LOG_LEVEL) => {
+        expect(validate({ ...base, LOG_LEVEL }).error).toBeUndefined();
+      },
+    );
+
+    it('rejects unknown levels', () => {
+      expect(
+        validate({ ...base, LOG_LEVEL: 'verbose' }).error?.message,
+      ).toContain('LOG_LEVEL');
+    });
+  });
+
   describe('INTERNAL_API_SECRET', () => {
     const prod = { ...base, NODE_ENV: 'production', EMAIL_FROM: 'a@b.dev' };
 

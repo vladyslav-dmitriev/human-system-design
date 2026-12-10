@@ -14,12 +14,13 @@ api:
     k8s.grafana.com/scrape: "true"
     k8s.grafana.com/metrics.path: /metrics
     k8s.grafana.com/metrics.portNumber: "3001"
+  # 512Mi: OpenTelemetry SDK добавляет десятки МБ к 384Mi (см. docs/observability.md)
   resources:
     requests:
       cpu: 100m
       memory: 192Mi
     limits:
-      memory: 384Mi
+      memory: 512Mi
 
 web:
   replicas: 1
@@ -44,6 +45,22 @@ config:
     # Письма уходят через Resend: домен подтверждается DNS-записями из infra/terraform/email-dns.tf,
     # ключ RESEND_API_KEY лежит в SealedSecret app-api-overrides. EMAIL_FROM (noreply@домен) задаёт SealedSecret app-api.
     EMAIL_PROVIDER: resend
+    # Трейсы: OTLP/HTTP на Alloy `alloy-receiver` (namespace monitoring), оттуда в Grafana Cloud Traces.
+    # Пустой OTEL_EXPORTER_OTLP_ENDPOINT или OTEL_SDK_DISABLED=true выключает трейсинг. Подробности: docs/observability.md
+    OTEL_SERVICE_NAME: hsd-api
+    OTEL_EXPORTER_OTLP_ENDPOINT: http://monitoring-alloy-receiver.monitoring.svc.cluster.local:4318
+    OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+    OTEL_TRACES_SAMPLER: parentbased_traceidratio
+    OTEL_TRACES_SAMPLER_ARG: "1.0"
+    OTEL_RESOURCE_ATTRIBUTES: deployment.environment=prod
+    LOG_LEVEL: info
+  web:
+    OTEL_SERVICE_NAME: hsd-web
+    OTEL_EXPORTER_OTLP_ENDPOINT: http://monitoring-alloy-receiver.monitoring.svc.cluster.local:4318
+    OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+    OTEL_TRACES_SAMPLER: parentbased_traceidratio
+    OTEL_TRACES_SAMPLER_ARG: "1.0"
+    OTEL_RESOURCE_ATTRIBUTES: deployment.environment=prod
 
 ingress:
   className: traefik

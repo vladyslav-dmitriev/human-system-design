@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
   forwardRef,
 } from '@nestjs/common';
@@ -15,6 +16,8 @@ import { ErrorCode } from '../../../common/errors';
 
 @Injectable()
 export class PaymentMethodService {
+  private readonly logger = new Logger(PaymentMethodService.name);
+
   constructor(
     @Inject(PaymentsService) private readonly paymentsService: PaymentsService,
     @Inject(UserRepository)
@@ -68,7 +71,10 @@ export class PaymentMethodService {
     } catch (error) {
       // Чужой или несуществующий payment method (Stripe: invalid_request_error)
       // неотличим от «не найден»; текст Stripe клиенту не отдаём.
-      console.error('Stripe attach payment method failed:', error);
+      this.logger.error(
+        'Stripe attach payment method failed',
+        error instanceof Error ? error.stack : String(error),
+      );
 
       if ((error as { type?: string })?.type === 'StripeInvalidRequestError') {
         throw new NotFoundException({
@@ -137,7 +143,10 @@ export class PaymentMethodService {
 
       return { success: true };
     } catch (error) {
-      console.error('Stripe detach payment method failed:', error);
+      this.logger.error(
+        'Stripe detach payment method failed',
+        error instanceof Error ? error.stack : String(error),
+      );
       throw new BadRequestException('Stripe Detach Error');
     }
   }
@@ -158,7 +167,10 @@ export class PaymentMethodService {
         paymentMethodId,
       );
     } catch (error) {
-      console.error(`Can't update default payment method:`, error);
+      this.logger.error(
+        `Can't update default payment method`,
+        error instanceof Error ? error.stack : String(error),
+      );
     }
   }
 }

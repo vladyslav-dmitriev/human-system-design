@@ -56,9 +56,6 @@ export class RabbitMQProducer {
 
       const exchange = options?.exchange || this.config.exchange;
 
-      console.log('📤 Exchange:', exchange); // ← Добавьте это
-      console.log('📤 Routing key:', routingKey); // ← Добавьте это
-
       const published = channel.publish(exchange, routingKey, content, {
         messageId: options?.messageId || uuidv4(),
         correlationId: options?.correlationId,
