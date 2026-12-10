@@ -32,6 +32,12 @@ export class QueueMetrics implements OnModuleInit {
 
   onModuleInit() {
     this.metrics.onScrape(() => this.collect());
+
+    // Серия счётчика появляется после первого inc(), и increase() в алерте QueueJobsExhausted
+    // не видит первую исчерпанную задачу после рестарта: создаём серии нулём (3 очереди).
+    for (const name of Object.keys(this.queues)) {
+      this.metrics.jobsExhausted.labels(name).inc(0);
+    }
   }
 
   async collect(): Promise<void> {

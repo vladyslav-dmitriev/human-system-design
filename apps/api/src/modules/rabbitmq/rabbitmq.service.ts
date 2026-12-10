@@ -25,10 +25,17 @@ import { RabbitMQQueueBinder } from './bindings/queue-binder';
 import { EmailProducer } from './producers/email.producer';
 import { OrderProducer } from './producers/order.producer';
 import { NotificationProducer } from './producers/notification.producer';
+import { RabbitMQConsumer } from './consumers/rabbitmq.consumer';
 import { EmailConsumer } from './consumers/email.consumer';
 import { OrderConsumer } from './consumers/order.consumer';
 import { NotificationConsumer } from './consumers/notification.consumer';
 
+/**
+ * Владелец жизненного цикла RabbitMQ: после каждого успешного подключения (первого и
+ * повторного) объявляет обменники, очереди, биндинги и регистрирует консьюмеров.
+ * Сами повторные попытки подключения ведёт `RabbitMQConnection` (экспоненциальная пауза).
+ * Недоступный брокер не блокирует старт приложения и не роняет процесс.
+ */
 @Injectable()
 export class RabbitMQService implements OnModuleInit, OnModuleDestroy {
   private readonly logger: RabbitMQLogger;
@@ -36,6 +43,8 @@ export class RabbitMQService implements OnModuleInit, OnModuleDestroy {
   private queueBinder: RabbitMQQueueBinder;
   private health: RabbitMQHealth;
   private isInitialized = false;
+  private setupPromise: Promise<void> | null = null;
+  private destroyed = false;
 
   constructor(
     @Inject(RABBITMQ_CONFIG) private config: RabbitMQConfig,
@@ -55,49 +64,106 @@ export class RabbitMQService implements OnModuleInit, OnModuleDestroy {
     this.health = new RabbitMQHealth(this.connection, this.queueManager);
   }
 
-  async onModuleInit(): Promise<void> {
+  /** Консьюмеры, которые нужно (пере)регистрировать после каждого подключения. */
+  private activeConsumers(): RabbitMQConsumer[] {
+    return [this.emailConsumer];
+  }
+
+  onModuleInit(): void {
+    this.destroyed = false;
+    this.connection.on('connected', this.handleConnected);
+    this.connection.on('disconnected', this.handleDisconnected);
+
+    // В фоне: первая попытка не ждёт брокера, а при неудаче идут повторы с паузой
+    this.connection.start();
+  }
+
+  private readonly handleConnected = (): void => {
+    void this.setupAfterConnect();
+  };
+
+  private readonly handleDisconnected = (): void => {
+    // Теги консьюмеров и применённые биндинги относились к потерянному соединению
+    this.isInitialized = false;
+    this.queueBinder.reset();
+    for (const consumer of this.activeConsumers()) {
+      consumer.resetConsumers();
+    }
+  };
+
+  private readonly handleConsumerCancelled = (): void => {
+    this.connection.triggerReconnect('брокер отменил консьюмера');
+  };
+
+  private async setupAfterConnect(): Promise<void> {
     try {
-      await this.init();
-    } catch {
-      this.logger.error('❌ RabbitMQ недоступен, приложение продолжает работу');
-      this.isInitialized = false;
+      await this.setup();
+    } catch (error) {
+      if (this.destroyed) return;
+
+      this.logger.error(
+        '❌ Не удалось настроить RabbitMQ после подключения, переподключение:',
+        error,
+      );
+      this.connection.triggerReconnect('ошибка настройки топологии', true);
     }
   }
 
+  /** Подключается (если ещё нет) и настраивает топологию и консьюмеров; бросает при ошибке. */
   async init(): Promise<void> {
+    if (this.isInitialized) return;
+
+    await this.connection.connect();
+    await this.setup();
+  }
+
+  /** Одновременные вызовы (событие `connected` и ручной `init()`) делят одну настройку. */
+  private setup(): Promise<void> {
+    this.setupPromise ??= this.runSetup().finally(() => {
+      this.setupPromise = null;
+    });
+
+    return this.setupPromise;
+  }
+
+  private async runSetup(): Promise<void> {
     if (this.isInitialized) return;
 
     this.logger.info('🚀 Инициализация RabbitMQ сервиса...');
 
-    try {
-      // 1. Подключаемся
-      await this.connection.connect();
-      this.logger.info('✅ Подключение к RabbitMQ установлено');
-
-      // 2. Создаем обменники
-      for (const exchange of Object.values(EXCHANGES)) {
-        await this.queueManager.assertExchange(exchange);
-      }
-      this.logger.info(
-        `✅ Создано ${Object.keys(EXCHANGES).length} обменников`,
-      );
-
-      // 3. Создаем очереди
-      await this.queueManager.assertQueues();
-
-      // 4. Применяем биндинги
-      await this.queueBinder.applyBindings(
-        Object.values(QUEUES),
-        this.config.exchange,
-      );
-
-      this.isInitialized = true;
-      this.logger.info('✅ RabbitMQ сервис успешно инициализирован');
-    } catch (error) {
-      this.logger.error('❌ Ошибка инициализации RabbitMQ:', error);
-      this.isInitialized = false;
-      throw error;
+    // 1. Создаем обменники
+    for (const exchange of Object.values(EXCHANGES)) {
+      await this.queueManager.assertExchange(exchange);
     }
+    this.logger.info(`✅ Создано ${Object.keys(EXCHANGES).length} обменников`);
+
+    // 2. Создаем очереди
+    await this.queueManager.assertQueues();
+
+    // 3. Применяем биндинги (после переподключения кэш применённых нужно сбросить:
+    // брокер мог потерять их вместе с очередями)
+    this.queueBinder.reset();
+    await this.queueBinder.applyBindings(
+      Object.values(QUEUES),
+      this.config.exchange,
+    );
+
+    // 4. Регистрируем консьюмеров
+    for (const consumer of this.activeConsumers()) {
+      await consumer.registerAll();
+      // Брокер может отменить консьюмера сам: тогда пересоздаём соединение
+      consumer.removeListener('cancelled', this.handleConsumerCancelled);
+      consumer.on('cancelled', this.handleConsumerCancelled);
+    }
+
+    this.isInitialized = true;
+
+    const failedAttempts = this.connection.markReady();
+    this.logger.info(
+      failedAttempts > 0
+        ? `✅ RabbitMQ восстановлен после ${failedAttempts} неудачных попыток подключения, консьюмеры зарегистрированы`
+        : '✅ RabbitMQ сервис успешно инициализирован',
+    );
   }
 
   isAvailable(): boolean {
@@ -109,11 +175,17 @@ export class RabbitMQService implements OnModuleInit, OnModuleDestroy {
   }
 
   async shutdown(): Promise<void> {
-    if (this.isInitialized) {
-      this.logger.info('🛑 Остановка RabbitMQ...');
-      await this.connection.close();
-      this.isInitialized = false;
+    this.destroyed = true;
+    this.connection.removeListener('connected', this.handleConnected);
+    this.connection.removeListener('disconnected', this.handleDisconnected);
+    for (const consumer of this.activeConsumers()) {
+      consumer.removeListener('cancelled', this.handleConsumerCancelled);
     }
+
+    this.logger.info('🛑 Остановка RabbitMQ...');
+    // Закрытие отменяет и запланированные повторные попытки подключения
+    await this.connection.close();
+    this.isInitialized = false;
   }
 
   // ============================================

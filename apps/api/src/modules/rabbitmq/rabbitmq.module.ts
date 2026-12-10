@@ -2,9 +2,6 @@ import {
   Module,
   DynamicModule,
   Global,
-  OnModuleInit,
-  OnModuleDestroy,
-  Inject,
   Provider,
   type FactoryProvider,
   type ModuleMetadata,
@@ -59,14 +56,10 @@ export interface RabbitMQModuleAsyncOptions {
 
 @Global()
 @Module({})
-export class RabbitMQModule implements OnModuleInit, OnModuleDestroy {
-  private service: RabbitMQService | null = null;
-  private isInitialized = false;
-  private readonly logger = console;
-
-  constructor(
-    @Inject(RABBITMQ_MODULE_OPTIONS) private options: RabbitMQModuleOptions,
-  ) {}
+export class RabbitMQModule {
+  // Подключение, топологию и консьюмеров ведёт RabbitMQService (провайдер модуля) через
+  // общий RabbitMQConnection. Раньше здесь создавалось второе, независимое соединение
+  // со своим сервисом и консьюмерами; при автопереподключении это удвоило бы всё.
 
   static forRootAsync(asyncOptions: RabbitMQModuleAsyncOptions): DynamicModule {
     const providers: Provider[] = [
@@ -151,67 +144,5 @@ export class RabbitMQModule implements OnModuleInit, OnModuleDestroy {
       ],
       global: asyncOptions.global || false,
     };
-  }
-
-  async onModuleInit() {
-    if (this.isInitialized) return;
-
-    try {
-      this.logger.log('[RabbitMQModule] 🚀 Инициализация RabbitMQ...');
-
-      const config = this.options.config
-        ? loadRabbitMQConfig({ customConfig: this.options.config })
-        : loadRabbitMQConfig();
-
-      const connection = new RabbitMQConnection(config);
-
-      const emailProducer = new EmailProducer(connection, config);
-      const orderProducer = new OrderProducer(connection, config);
-      const notificationProducer = new NotificationProducer(connection, config);
-
-      const emailConsumer = new EmailConsumer(connection, config);
-      const orderConsumer = new OrderConsumer(connection, config);
-      const notificationConsumer = new NotificationConsumer(connection, config);
-
-      this.service = new RabbitMQService(
-        config,
-        connection,
-        emailProducer,
-        orderProducer,
-        notificationProducer,
-        emailConsumer,
-        orderConsumer,
-        notificationConsumer,
-      );
-
-      await this.service.init();
-
-      await emailConsumer.registerAll();
-
-      this.isInitialized = true;
-      this.logger.log('[RabbitMQModule] ✅ RabbitMQ инициализирован');
-    } catch (error) {
-      this.logger.error(
-        '[RabbitMQModule] ❌ Ошибка инициализации RabbitMQ:',
-        error,
-      );
-      this.isInitialized = false;
-    }
-  }
-
-  async onModuleDestroy() {
-    if (this.service) {
-      this.logger.log('[RabbitMQModule] 🛑 Остановка RabbitMQ...');
-      await this.service.shutdown();
-      this.isInitialized = false;
-      this.logger.log('[RabbitMQModule] ✅ RabbitMQ остановлен');
-    }
-  }
-
-  getService(): RabbitMQService {
-    if (!this.service) {
-      throw new Error('RabbitMQ сервис не инициализирован');
-    }
-    return this.service;
   }
 }

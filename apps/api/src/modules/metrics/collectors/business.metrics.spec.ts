@@ -81,4 +81,113 @@ describe('BusinessMetrics', () => {
       { queue: 'payment-queue', value: 1 },
     ]);
   });
+  describe('initSeries (серии нулём при старте)', () => {
+    const countSeries = async () => {
+      const names = [
+        'user_registrations_total',
+        'payments_total',
+        'stripe_webhook_events_total',
+        'emails_total',
+        'sms_total',
+      ];
+      const counts: Record<string, number> = {};
+
+      for (const name of names) {
+        counts[name] = (await series(metrics, name)).length;
+      }
+
+      return counts;
+    };
+
+    it('создаёт серии для всех достижимых комбинаций меток со значением 0', async () => {
+      business.onModuleInit();
+
+      expect(await countSeries()).toEqual({
+        user_registrations_total: 2,
+        payments_total: 6,
+        // 4 типа событий + other для 4 статусов, плюс unknown только для invalid_signature
+        stripe_webhook_events_total: 21,
+        emails_total: 6,
+        sms_total: 3,
+      });
+      expect(
+        (await series(metrics, 'payments_total')).every((s) => s.value === 0),
+      ).toBe(true);
+      expect(await series(metrics, 'emails_total')).toContainEqual({
+        provider: 'unknown',
+        status: 'failed',
+        value: 0,
+      });
+      expect(
+        await series(metrics, 'stripe_webhook_events_total'),
+      ).toContainEqual({
+        event_type: 'unknown',
+        status: 'invalid_signature',
+        value: 0,
+      });
+    });
+
+    it('серии из onModuleInit попадают в вывод /metrics нулями', async () => {
+      business.onModuleInit();
+
+      const text = await metrics.getMetrics();
+
+      expect(text).toContain(
+        'emails_total{provider="sendgrid",status="sent"} 0',
+      );
+      expect(text).toContain(
+        'payments_total{type="subscription_purchase",status="failed"} 0',
+      );
+      expect(text).toContain(
+        'sms_total{provider="twilio",status="rate_limited"} 0',
+      );
+    });
+
+    it('не создаёт серий вне закрытых списков: всё достижимое через публичные методы уже есть', async () => {
+      business.onModuleInit();
+      const before = await countSeries();
+
+      business.registration('created');
+      business.payment('subscription_upgrade', 'failed');
+      for (const status of [
+        'accepted',
+        'duplicate',
+        'ignored',
+        'enqueue_failed',
+      ] as const) {
+        business.stripeWebhook('unknown.event', status);
+        business.stripeWebhook('invoice.paid', status);
+      }
+      business.stripeWebhook(undefined, 'invalid_signature');
+      business.email('smtp-evil', 'sent');
+      business.email(undefined, 'failed');
+      business.sms('twilio', 'sent');
+
+      expect(await countSeries()).toEqual(before);
+    });
+
+    it('не сбрасывает уже накопленные значения при повторном вызове', async () => {
+      business.payment('one_time_purchase', 'succeeded');
+      business.initSeries();
+
+      expect(
+        (await series(metrics, 'payments_total')).find(
+          (s: Record<string, unknown>) =>
+            s.type === 'one_time_purchase' && s.status === 'succeeded',
+        )?.value,
+      ).toBe(1);
+    });
+
+    it('increase() по первому событию видит серию: до inc() значение уже 0', async () => {
+      business.onModuleInit();
+      business.payment('one_time_purchase', 'failed');
+
+      const failed = (await series(metrics, 'payments_total')).find(
+        (s: Record<string, unknown>) =>
+          s.type === 'one_time_purchase' && s.status === 'failed',
+      );
+
+      expect(failed?.value).toBe(1);
+    });
+  });
 });
