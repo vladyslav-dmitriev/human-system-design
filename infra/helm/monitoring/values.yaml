@@ -72,6 +72,11 @@ hostMetrics:
 annotationAutodiscovery:
   enabled: true
   collector: alloy-metrics
+  # Лимит Free: 10 тыс. активных серий. RabbitMQ (rabbitmq_prometheus, порт 15692) отдаёт десятки метрик
+  # виртуальной машины Erlang, для дашбордов и алертов они не нужны (нужны rabbitmq_* и process_*).
+  metricsTuning:
+    excludeMetrics:
+      - erlang_vm_.*
 
 podLogsViaLoki:
   enabled: true

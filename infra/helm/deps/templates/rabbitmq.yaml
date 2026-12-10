@@ -35,6 +35,15 @@ spec:
       labels:
         {{- include "deps.labels" . | nindent 8 }}
         app.kubernetes.io/name: rabbitmq
+      # Alloy (namespace monitoring, annotationAutodiscovery) скрейпит плагин rabbitmq_prometheus.
+      # portName оставляет одну цель (metrics), иначе Alloy сделал бы цель на каждый объявленный порт пода.
+      # Доступ из monitoring разрешает NetworkPolicy rabbitmq (порт 15692). Локально Alloy нет, аннотации безвредны.
+      annotations:
+        k8s.grafana.com/scrape: "true"
+        k8s.grafana.com/job: rabbitmq
+        k8s.grafana.com/metrics.path: /metrics
+        k8s.grafana.com/metrics.portName: metrics
+        k8s.grafana.com/metrics.portNumber: "15692"
     spec:
       automountServiceAccountToken: false
       securityContext:

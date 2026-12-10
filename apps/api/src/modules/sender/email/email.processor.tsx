@@ -3,11 +3,12 @@ import { Job } from 'bullmq';
 import { render } from 'react-email';
 import VerificationEmail from 'emails/templates/verification-email';
 import InvoiceEmail from 'emails/templates/invoice-email';
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { QUEUE, QUEUE_JOB } from 'config/queue.config';
 import { t } from 'emails/i18n';
 import { EmailService } from './email.service';
 import { ConfigService } from '@nestjs/config';
+import { BusinessMetrics } from '../../metrics/collectors/business.metrics';
 
 type SendVerificationEmailData = {
   email: string;
@@ -42,6 +43,9 @@ export class EmailProcessor extends WorkerHost {
   constructor(
     @Inject(EmailService) private readonly emailService: EmailService,
     @Inject(ConfigService) private readonly configService: ConfigService,
+    @Optional()
+    @Inject(BusinessMetrics)
+    private readonly businessMetrics?: BusinessMetrics,
   ) {
     super();
   }
@@ -60,6 +64,10 @@ export class EmailProcessor extends WorkerHost {
 
   @OnWorkerEvent('failed')
   onFailed(job: Job | undefined, error: Error) {
+    if (job && job.attemptsMade >= (job.opts.attempts ?? 1)) {
+      this.businessMetrics?.jobExhausted(QUEUE.EmailQueue);
+    }
+
     // Адрес и токен в лог не пишем
     this.logger.error(
       `Email job ${job?.id} (${job?.name}) failed, attempt ${job?.attemptsMade}/${job?.opts.attempts}: ${error.message}`,

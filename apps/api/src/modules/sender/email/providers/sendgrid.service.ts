@@ -11,6 +11,7 @@ import { emailSendFailed } from './provider-error';
 
 @Injectable()
 export class SendGridService implements IEmailService {
+  readonly providerName = 'sendgrid';
   private readonly defaultFrom: string | undefined;
 
   constructor(
