@@ -4,7 +4,7 @@
 
 Что здесь:
 
-- `rules.tf`: папка и группы правил (`api`, `kubernetes`, `uptime`, `node`). Запрос в Prometheus, затем `reduce last` и порог. Часть правил перенесена из старой заготовки kube-prometheus-stack (удалена).
+- `rules.tf`: папка и группы правил (`api`, `kubernetes`, `logs`, `uptime`, `node`, всего 16 правил; у каждого аннотации `runbook_url` на `docs/runbooks.md`, у api-правил ещё `dashboard_url`; правило по логам читает Loki). Запрос в Prometheus, затем `reduce last` и порог. Часть правил перенесена из старой заготовки kube-prometheus-stack (удалена).
 - `dashboards.tf` и `dashboards/api-overview.json`: дашборд «API Overview» (запросы, 5xx, p95, Redis, БД, память Node.js).
 - `dashboards/api-logs-traces.json`: дашборд «API Logs & Traces» (ошибки в JSON-логах из Loki, поиск трейсов в Tempo). Источники `grafanacloud-logs` и `grafanacloud-traces` (стандартные uid Grafana Cloud, при другом uid поправьте JSON); данные появляются после включения трейсинга и JSON-логов, см. `docs/observability.md`.
 - `datasources.tf`: собственные источники `hsd-logs` (Loki, derived field: `trace_id` в JSON-логе открывает трейс) и `hsd-traces` (Tempo, кнопка «Logs for this trace» ищет логи подов `app` по trace id). Встроенные `grafanacloud-*` в интерфейсе не редактируются, поэтому связка живёт на своих копиях. Нужен токен на чтение (см. ниже).
