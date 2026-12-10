@@ -130,8 +130,8 @@ Alloy (`infra/helm/monitoring/values.yaml`): коллектор `alloy-receiver`
 | --- | ------------------------- | ----------------------------------------------------- | ------------------------------ |
 | 1   | Service Health (RED)      | «Сайт и API работают нормально?»                      | есть «API Overview», расширить |
 | 2   | Server & Kubernetes (USE) | «Хватает ли серверу на 4 ГБ ресурсов?»                | сделать                        |
-| 3   | Dependencies              | «Что из Postgres, Redis, RabbitMQ, очередей сломано?» | сделать                        |
-| 4   | Business / Product        | «Люди могут регистрироваться и платить?»              | сделать                        |
+| 3   | Dependencies              | «Что из Postgres, Redis, RabbitMQ, очередей сломано?» | сделано (очереди и RabbitMQ)   |
+| 4   | Business / Product        | «Люди могут регистрироваться и платить?»              | сделано                        |
 | 5   | Logs & Traces (отладка)   | «Что именно упало и почему?»                          | есть в PR 72                   |
 
 **1. Service Health (расширить «API Overview»).** Сверху: доступность (Synthetic Monitoring), RPS, доля 5xx, p95. Ниже: топ медленных маршрутов, ошибки по маршрутам, p50, p95, p99. Добавить web: время ответа SSR и ошибки (после включения трейсов).
@@ -181,7 +181,7 @@ Gauge'и очередей считаются в момент скрейпа `/me
 
 Сейчас в `infra/terraform/alerts/rules.tf` 11 правил (доступность, 5xx, p95, поды, бэкап, диск, память узла, TLS) и один канал: письмо `email-owner` с группировкой по папке и `severity` (одна авария даёт одно письмо), повтор `critical` раз в 12 часов, `warning` и встроенные проверки Synthetic Monitoring раз в сутки (по анализу писем за 27.11–10.12 прежний повтор раз в 4 часа дал около 280 писем от четырёх правил). Прод выключается `terraform destroy` для экономии, поэтому в `infra/terraform/alerts` есть переключатель `prod_enabled` (пауза правил и mute timing для проверок Synthetic Monitoring на время простоя); порядок: `destroy` прода, затем `apply -var prod_enabled=false`; `apply` прода, затем (когда поды Ready) `apply` без переменной. Заведены ли правила в самой Grafana, проверяется в Alerting → Alert rules (папка `human-system-design (prod)`); применяются `terraform apply` в `infra/terraform/alerts`.
 
-Сделано (PR `cc/alerts-runbooks`, 2026-12-10): `PodOOMKilled`, `PodMemoryNearLimit`, `PostgresVolumeAlmostFull`, `MetricsPipelineDown` (сторож на `up` kubelet, `no_data = Alerting`), `ApiErrorLogsSpike` (LogQL по `level >= 50`), аннотации `runbook_url` (на разделы `docs/runbooks.md`) и `dashboard_url` у api-алертов. Не сделано из списка ниже: очереди, платежи и «тишина» (нужны метрики BullMQ и бизнес-счётчики), SSR web, лимиты Free, второй канал (Telegram).
+Сделано (PR `cc/alerts-runbooks`, 2026-12-10): `PodOOMKilled`, `PodMemoryNearLimit`, `PostgresVolumeAlmostFull`, `MetricsPipelineDown` (сторож на `up` kubelet, `no_data = Alerting`), `ApiErrorLogsSpike` (LogQL по `level >= 50`), аннотации `runbook_url` (на разделы `docs/runbooks.md`) и `dashboard_url` у api-алертов. Затем (PR `cc/alerts-queues-payments`): группа `queues` (`RabbitMQDown`, `RabbitMQNoConsumers`, `RabbitMQBacklog`, `QueueOldestJobTooOld`, `QueueJobsExhausted`) и группа `business` (`StripeWebhookEnqueueFailed`, `StripeWebhookInvalidSignature`, `PaymentsFailing`, `EmailSendFailing`, `SmsSendFailing`, `StripeWebhooksSilent`), дашборды `dependencies` и `business`. `StripeWebhooksSilent` выключено по умолчанию (`payments_silence_alert`), пока платежи не идут регулярно. Не сделано из списка ниже: SSR web, лимиты Free, второй канал (Telegram).
 
 Что добавить (по убыванию пользы; правила пишутся вместе с метриками из раздела про дашборды):
 
@@ -203,7 +203,7 @@ Gauge'и очередей считаются в момент скрейпа `/me
 
 ## Runbooks
 
-Файл `docs/runbooks.md` создан (раздел на каждый из 16 алертов, заголовок равен имени алерта, ссылка идёт в аннотацию `runbook_url`): по разделу на алерт, 5–10 строк. Что означает, как проверить (дашборд, команда `kubectl`, запрос в Loki/Tempo), типичные причины, что делать, когда эскалировать (для проекта с одним владельцем: когда откатывать релиз). Начать с критичных: `ApiDown`, `ApiHighErrorRate`, `SiteDown`, `PostgresBackupStale`, `PodRestartingOften`, очереди, платежи. Ссылки на разделы идут в аннотацию `runbook`.
+Файл `docs/runbooks.md` создан (раздел на каждый из 27 алертов, заголовок равен имени алерта, ссылка идёт в аннотацию `runbook_url`): по разделу на алерт, 5–10 строк. Что означает, как проверить (дашборд, команда `kubectl`, запрос в Loki/Tempo), типичные причины, что делать, когда эскалировать (для проекта с одним владельцем: когда откатывать релиз). Начать с критичных: `ApiDown`, `ApiHighErrorRate`, `SiteDown`, `PostgresBackupStale`, `PodRestartingOften`, очереди, платежи. Ссылки на разделы идут в аннотацию `runbook`.
 
 ## Контроль лимитов Free
 

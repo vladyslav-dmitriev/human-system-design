@@ -141,6 +141,144 @@ locals {
       ]
     }
 
+    # Очереди и RabbitMQ: метрики BullMQ (api, /metrics) и плагина rabbitmq_prometheus (скрейп порта 15692).
+    # Счётчики появляются в Prometheus после первого события, поэтому для правил на increase() пустой ответ - норма.
+    queues = {
+      interval = 60
+      items = [
+        {
+          name      = "RabbitMQDown"
+          dashboard = "dependencies"
+          summary   = "RabbitMQ не отдаёт метрики: под не работает или недоступен, очереди писем и событий стоят"
+          expr      = "max(up{cluster=\"${local.c}\", job=\"rabbitmq\"})"
+          op        = "lt"
+          threshold = 1
+          for       = "3m"
+          severity  = "critical"
+          no_data   = "Alerting"
+        },
+        {
+          name      = "RabbitMQNoConsumers"
+          dashboard = "dependencies"
+          summary   = "У RabbitMQ нет ни одного консьюмера: api стартовал без брокера или потерял соединение, письма не уходят"
+          expr      = "max(rabbitmq_consumers{cluster=\"${local.c}\", job=\"rabbitmq\"})"
+          op        = "lt"
+          threshold = 1
+          for       = "5m"
+          severity  = "critical"
+          no_data   = "OK"
+        },
+        {
+          name      = "RabbitMQBacklog"
+          dashboard = "dependencies"
+          summary   = "В очередях RabbitMQ больше 100 готовых к выдаче сообщений уже 15 минут: консьюмеры не успевают или стоят"
+          expr      = "sum(rabbitmq_queue_messages_ready{cluster=\"${local.c}\", job=\"rabbitmq\"})"
+          op        = "gt"
+          threshold = 100
+          for       = "15m"
+          severity  = "warning"
+          no_data   = "OK"
+        },
+        {
+          name      = "QueueOldestJobTooOld"
+          dashboard = "dependencies"
+          summary   = "Самая старая задача BullMQ ждёт больше 10 минут: воркер очереди завис или не запущен"
+          expr      = "max(bullmq_queue_oldest_waiting_age_seconds{cluster=\"${local.c}\"})"
+          op        = "gt"
+          threshold = 600
+          for       = "5m"
+          severity  = "warning"
+          no_data   = "OK"
+        },
+        {
+          name      = "QueueJobsExhausted"
+          dashboard = "dependencies"
+          summary   = "Задача BullMQ исчерпала все повторы и потеряна (письмо, PDF или платёж): нужна ручная проверка"
+          expr      = "sum(increase(bullmq_jobs_exhausted_total{cluster=\"${local.c}\"}[10m]))"
+          op        = "gt"
+          threshold = 0
+          for       = "0s"
+          severity  = "critical"
+          no_data   = "OK"
+        },
+      ]
+    }
+
+    # Бизнес-метрики api: платежи, вебхуки Stripe, письма и SMS. Правило тишины вебхуков включается
+    # переменной payments_silence_alert (на проекте без платежей оно бы горело постоянно).
+    business = {
+      interval = 60
+      items = [
+        {
+          name      = "StripeWebhookEnqueueFailed"
+          dashboard = "business"
+          summary   = "Вебхук Stripe принят, но не поставлен в очередь: событие оплаты может быть потеряно"
+          expr      = "sum(increase(stripe_webhook_events_total{cluster=\"${local.c}\", status=\"enqueue_failed\"}[10m]))"
+          op        = "gt"
+          threshold = 0
+          for       = "0s"
+          severity  = "critical"
+          no_data   = "OK"
+        },
+        {
+          name      = "StripeWebhookInvalidSignature"
+          dashboard = "business"
+          summary   = "Больше 5 вебхуков Stripe с неверной подписью за 15 минут: неверный секрет или кто-то подбирает запросы"
+          expr      = "sum(increase(stripe_webhook_events_total{cluster=\"${local.c}\", status=\"invalid_signature\"}[15m]))"
+          op        = "gt"
+          threshold = 5
+          for       = "0s"
+          severity  = "warning"
+          no_data   = "OK"
+        },
+        {
+          name      = "PaymentsFailing"
+          dashboard = "business"
+          summary   = "Больше 2 неудачных обработок платежа за 30 минут"
+          expr      = "sum(increase(payments_total{cluster=\"${local.c}\", status=\"failed\"}[30m]))"
+          op        = "gt"
+          threshold = 2
+          for       = "0s"
+          severity  = "warning"
+          no_data   = "OK"
+        },
+        {
+          name      = "EmailSendFailing"
+          dashboard = "business"
+          summary   = "Больше 5 неудачных отправок писем за 30 минут: проблема у провайдера или ключ недействителен"
+          expr      = "sum(increase(emails_total{cluster=\"${local.c}\", status=\"failed\"}[30m]))"
+          op        = "gt"
+          threshold = 5
+          for       = "0s"
+          severity  = "warning"
+          no_data   = "OK"
+        },
+        {
+          name      = "SmsSendFailing"
+          dashboard = "business"
+          summary   = "Больше 3 неудачных отправок SMS за 30 минут"
+          expr      = "sum(increase(sms_total{cluster=\"${local.c}\", status=\"failed\"}[30m]))"
+          op        = "gt"
+          threshold = 3
+          for       = "0s"
+          severity  = "warning"
+          no_data   = "OK"
+        },
+        {
+          name      = "StripeWebhooksSilent"
+          dashboard = "business"
+          summary   = "За 7 дней не принято ни одного вебхука Stripe: возможно, сломана доставка или endpoint в Stripe"
+          expr      = "sum(increase(stripe_webhook_events_total{cluster=\"${local.c}\", status=\"accepted\"}[7d])) or vector(0)"
+          op        = "lt"
+          threshold = 1
+          for       = "1h"
+          severity  = "warning"
+          no_data   = "OK"
+          silence   = true
+        },
+      ]
+    }
+
     # Проверки доступности снаружи: Grafana Synthetic Monitoring (проверки hsd-web и hsd-api, 3 европейские точки,
     # раз в 5 минут). Сами проверки созданы в интерфейсе Grafana; метрики probe_* попадают в тот же Prometheus.
     # Усредняем успех по всем точкам за 10 минут: тревога, когда успешно меньше половины запросов.
@@ -230,7 +368,7 @@ resource "grafana_rule_group" "g" {
 
       no_data_state  = rule.value.no_data
       exec_err_state = "Error"
-      is_paused      = !var.prod_enabled
+      is_paused      = !var.prod_enabled || (try(rule.value.silence, false) && !var.payments_silence_alert)
 
       annotations = merge(
         {

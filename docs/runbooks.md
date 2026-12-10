@@ -141,3 +141,97 @@ p95 времени ответа выше 1 секунды 10 минут.
 2. Сгруппировать по сообщению: `sum by (msg) (count_over_time({cluster="hsd-prod", namespace="app", container="api"} | json | level >= 50 [15m]))`.
 3. По `trace_id` из записи открыть трейс и найти причину. Единичные ошибки клиента (4xx) сюда не попадают, это уровень 40.
 4. Если ошибок много, а `ApiHighErrorRate` не сработал, речь про фоновые задачи (очереди, письма, платежи): смотреть `context` в записи.
+
+## RabbitMQ
+
+Дашборд «Dependencies: очереди и RabbitMQ» в папке `human-system-design (prod)`. Метрики RabbitMQ приходят скрейпом порта 15692 (job `rabbitmq`).
+
+## RabbitMQDown
+
+Метрики RabbitMQ (`up{job="rabbitmq"}`) пропали или равны 0 больше 3 минут.
+
+1. `kubectl -n app get pod rabbitmq-0` и `kubectl -n app logs rabbitmq-0 --previous`.
+2. CrashLoopBackOff с `Cookie file /var/lib/rabbitmq/.erlang.cookie must be accessible by owner only`: права cookie; исправляет init-контейнер `fix-cookie-perms` в `infra/helm/deps/templates/rabbitmq.yaml`. Если он есть и под всё равно падает, удалить под (`kubectl -n app delete pod rabbitmq-0`), данные на PVC сохранятся.
+3. OOMKilled: смотреть `PodOOMKilled` и память процесса на дашборде Dependencies (лимит пода 512 Mi). Диск: `PostgresVolumeAlmostFull` покажет и том RabbitMQ.
+4. **После того как RabbitMQ снова Ready, перезапустить api**: `kubectl -n app rollout restart deployment/app-api`. Если api стартовал без брокера, он пишет «RabbitMQ недоступен, приложение продолжает работу» и сам не переподключается (см. `RabbitMQNoConsumers`).
+
+## RabbitMQNoConsumers
+
+В RabbitMQ нет ни одного консьюмера больше 5 минут (`rabbitmq_consumers` = 0), хотя сам брокер жив. Письма и события из очередей не обрабатываются.
+
+1. Логи api: `kubectl -n app logs deploy/app-api | grep -i rabbit`. Строки «RabbitMQ недоступен» или `ENOTFOUND rabbitmq` при старте значат, что api поднялся раньше брокера.
+2. Перезапустить api: `kubectl -n app rollout restart deployment/app-api`. После этого в логах должно быть «Консьюмер запущен для ...».
+3. Консьюмеры были и пропали без рестарта api: смотреть обрыв соединения в логах RabbitMQ и подключения на дашборде Dependencies.
+
+## RabbitMQBacklog
+
+В очередях RabbitMQ больше 100 готовых сообщений 15 минут.
+
+1. Дашборд Dependencies: растут ли `ready` и `unacked`, сколько консьюмеров.
+2. Консьюмеров нет: `RabbitMQNoConsumers`. Консьюмеры есть, а очередь растёт: обработчик письма зависает или медленно работает, смотреть логи api (`context` EmailConsumer) и ответы провайдера (`EmailSendFailing`).
+3. Разовый всплеск после рассылки проходит сам; если очередь не убывает, перезапустить api.
+
+## QueueOldestJobTooOld
+
+Самая старая ожидающая задача BullMQ (`email-queue`, `pdf-queue`, `payment-queue`) ждёт больше 10 минут.
+
+1. Дашборд Dependencies: какая очередь (метка `queue`), сколько `active` и `waiting`.
+2. Логи api с `context` процессора этой очереди: воркер упал или завис на внешнем вызове (Stripe, SendGrid, генерация PDF).
+3. Redis: `kubectl -n app get pod redis-0`, очередь живёт в Redis. Если Redis перезапускался, воркеры могли потерять соединение: `kubectl -n app rollout restart deployment/app-api`.
+4. `payment-queue`: задержка платежей, действовать сразу.
+
+## QueueJobsExhausted
+
+Задача BullMQ исчерпала все повторы (`bullmq_jobs_exhausted_total` вырос). Задача потеряна, нужна ручная проверка.
+
+1. Какая очередь: дашборд Dependencies, панель про `exhausted`.
+2. Причина: Loki `{cluster="hsd-prod", namespace="app", container="api"} | json | level >= 50`, искать запись про последнюю попытку (`context` процессора).
+3. `payment-queue`: найти событие Stripe в панели Stripe (Developers → Events), сверить, обработан ли платёж, при необходимости переотправить событие из Stripe. `email-queue`: письмо не доставлено, проверить провайдера. `pdf-queue`: повторить генерацию вручную.
+4. Первое срабатывание после рестарта api может не попасть в `increase()`: счётчик создаётся при первом событии. Если алерт не сработал, а потеря видна в логах, это оно.
+
+## StripeWebhookEnqueueFailed
+
+Вебхук Stripe принят, но не поставлен в очередь (`status="enqueue_failed"`): событие оплаты может быть потеряно, а Stripe ретраит только при ответе не 2xx.
+
+1. Логи api по `stripe` и `enqueue` (уровень error): Redis недоступен? `kubectl -n app get pod redis-0`.
+2. В Stripe (Developers → Webhooks → endpoint) найти неудачную доставку и переотправить событие после починки.
+3. Сверить платежи пользователей за период сбоя с Stripe вручную.
+
+## StripeWebhookInvalidSignature
+
+Больше 5 вебхуков Stripe с неверной подписью за 15 минут.
+
+1. Секрет `STRIPE_WEBHOOK_SECRET` не совпадает с endpoint в Stripe (после смены секрета или пересоздания endpoint): сверить значение в SealedSecret `app` с «Signing secret» в Stripe.
+2. Подписи в порядке, а запросы приходят: кто-то шлёт запросы на endpoint вебхука, ограничить по IP или оставить как есть (отклоняются, платежи не затронуты).
+
+## PaymentsFailing
+
+Больше 2 неудачных обработок платежа за 30 минут (`payments_total{status="failed"}`).
+
+1. Дашборд Business: тип платежа и кто падает, в логах api запись с `context` обработчика платежей.
+2. Типичные причины: БД недоступна, пользователь не найден по `customer`, ошибка в нового релизе. Проверить, не растёт ли `ApiHighErrorRate`.
+3. Сверить в Stripe, прошёл ли платёж, и довести подписку вручную при необходимости.
+
+## EmailSendFailing
+
+Больше 5 неудачных отправок писем за 30 минут.
+
+1. Дашборд Business: какой провайдер (`sendgrid` или `resend`) и статус.
+2. Логи api с ответом провайдера: недействительный ключ (`SENDGRID_API_KEY`), исчерпан лимит, домен отправителя не подтверждён.
+3. Статус самого провайдера на его странице статуса. Письма в `email-queue` повторяются сами; если повторы исчерпаны, будет `QueueJobsExhausted`.
+
+## SmsSendFailing
+
+Больше 3 неудачных отправок SMS за 30 минут.
+
+1. Дашборд Business: панель SMS по провайдеру и статусу (`failed` и `rate_limited`).
+2. Логи api с ответом провайдера SMS: ключ, баланс, неверный формат номера.
+3. Проверить баланс и статус провайдера.
+
+## StripeWebhooksSilent
+
+За 7 дней не принято ни одного вебхука Stripe. Правило выключено по умолчанию и включается переменной `payments_silence_alert = true` в `infra/terraform/alerts`, когда платежи идут регулярно.
+
+1. В Stripe (Developers → Webhooks) проверить, что endpoint активен и доставки не отключены из-за ошибок.
+2. Адрес endpoint совпадает с продом (`terraform output` / ingress), сертификат валиден (`TlsCertificateExpiresSoon`).
+3. Если платежей не было по делу (тихая неделя), снизить окно или выключить правило.
