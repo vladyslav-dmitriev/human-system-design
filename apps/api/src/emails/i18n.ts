@@ -1,5 +1,9 @@
+import { Logger } from '@nestjs/common';
+
 import en from './translates/en.json';
 import uk from './translates/uk.json';
+
+const logger = new Logger('i18n');
 
 type TranslationTree = { [key: string]: string | TranslationTree };
 
@@ -28,7 +32,7 @@ export const t = (
 
   // 2. Если ключа нет, возвращаем ключ, чтобы сразу видеть ошибку в письме
   if (typeof value !== 'string') {
-    console.error(`[i18n] Key "${key}" not found for locale "${locale}"`);
+    logger.error(`Key "${key}" not found for locale "${locale}"`);
     return key;
   }
 

@@ -61,6 +61,12 @@ export const validationSchema = Joi.object({
   }),
   SMS_DAILY_LIMIT: Joi.number().integer().min(1).default(1000),
 
+  // Уровень логов (pino). Пусто = info (в тестах silent).
+  LOG_LEVEL: Joi.string()
+    .valid('fatal', 'error', 'warn', 'info', 'debug', 'trace')
+    .empty('')
+    .optional(),
+
   ENABLE_SWAGGER: Joi.boolean().optional(),
   ENABLE_METRICS: Joi.boolean().optional(),
   TRUST_PROXY: Joi.string().optional(),

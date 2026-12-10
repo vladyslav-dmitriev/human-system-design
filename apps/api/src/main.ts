@@ -1,9 +1,15 @@
+import './tracing';
 import 'reflect-metadata';
 
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { ClassSerializerInterceptor, ValidationPipe } from '@nestjs/common';
+import {
+  ClassSerializerInterceptor,
+  Logger as NestLogger,
+  ValidationPipe,
+} from '@nestjs/common';
+import { Logger } from 'nestjs-pino';
 import { NestFactory, Reflector } from '@nestjs/core';
 import { AppModule } from './modules/app.module.js';
 import { setupSwagger } from './setup-swagger.js';
@@ -14,7 +20,10 @@ import { getTrustProxy, isSwaggerEnabled } from './config/app.config';
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     rawBody: true,
+    bufferLogs: true,
   });
+
+  app.useLogger(app.get(Logger));
 
   const configService = app.get(ConfigService);
   const clientUrl = configService.get<string>('CLIENT_URL');
@@ -75,5 +84,8 @@ async function bootstrap() {
 }
 
 bootstrap().catch((error) => {
-  console.error('Error starting the application:', error);
+  new NestLogger('Bootstrap').error(
+    'Error starting the application',
+    error instanceof Error ? error.stack : String(error),
+  );
 });

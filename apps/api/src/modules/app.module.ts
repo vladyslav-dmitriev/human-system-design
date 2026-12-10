@@ -3,6 +3,7 @@ import { BullModule } from '@nestjs/bullmq';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerModule } from '@nestjs/throttler';
+import { LoggerModule } from 'nestjs-pino';
 import { ThrottlerStorageRedisService } from '@nest-lab/throttler-storage-redis';
 
 import { TodoModule } from './todo';
@@ -33,6 +34,7 @@ import { AppThrottlerGuard } from './app.throttler.guard';
 import appConfig from 'config/app.config';
 import databaseConfig from 'config/database.config';
 import { validationSchema } from 'config/validation';
+import { buildLoggerParams } from 'config/logger.config';
 import { getBullConnection } from 'config/queue.config';
 import { RabbitMQModule } from './rabbitmq';
 
@@ -44,6 +46,16 @@ import { RabbitMQModule } from './rabbitmq';
       load: [appConfig, databaseConfig],
       validationSchema,
       validationOptions: { abortEarly: false },
+    }),
+    // JSON-логи (pino) с trace_id; после ConfigModule, чтобы LOG_LEVEL был уже в env
+    LoggerModule.forRootAsync({
+      imports: [ConfigModule],
+      inject: [ConfigService],
+      useFactory: (configService: ConfigService) =>
+        buildLoggerParams({
+          NODE_ENV: configService.get<string>('NODE_ENV'),
+          LOG_LEVEL: configService.get<string>('LOG_LEVEL'),
+        }),
     }),
     ThrottlerModule.forRootAsync({
       imports: [RedisModule],
