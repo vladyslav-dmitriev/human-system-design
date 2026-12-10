@@ -62,3 +62,9 @@ variable "loki_datasource_uid" {
   type        = string
   default     = "grafanacloud-logs"
 }
+
+variable "payments_silence_alert" {
+  description = "Включить правило StripeWebhooksSilent (нет вебхуков Stripe 7 дней). Включайте, когда платежи идут регулярно."
+  type        = bool
+  default     = false
+}

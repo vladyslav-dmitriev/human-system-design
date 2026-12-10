@@ -15,3 +15,17 @@ resource "grafana_dashboard" "api_logs_traces" {
 
   depends_on = [grafana_data_source.loki, grafana_data_source.tempo]
 }
+
+# Дашборд «Dependencies»: очереди BullMQ и RabbitMQ (глубина, возраст задач, консьюмеры, память).
+resource "grafana_dashboard" "dependencies" {
+  folder      = grafana_folder.hsd.uid
+  config_json = file("${path.module}/dashboards/dependencies.json")
+  overwrite   = true
+}
+
+# Дашборд «Business»: регистрации, платежи, вебхуки Stripe, письма и SMS.
+resource "grafana_dashboard" "business" {
+  folder      = grafana_folder.hsd.uid
+  config_json = file("${path.module}/dashboards/business.json")
+  overwrite   = true
+}
