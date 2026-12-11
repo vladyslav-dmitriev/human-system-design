@@ -1,6 +1,6 @@
 # Kubernetes: локально через minikube, на сервере через k3s
 
-Статус (2026-12-11): фазы 0-5 готовы, прод работает на Hetzner (k3s, ArgoCD, `https://app.vladyslavdmitriev.com`), мерж в `main` сам выкатывается через PR от CI. Открыта только фаза 6 (README) и несколько пунктов в конце фазы 4b. Сервер одноразовый: пересоздаётся `terraform destroy` + `apply` (в последний раз 2026-12-11).
+Статус (2026-12-11): фазы 0-5 готовы, прод работает на Hetzner (k3s, ArgoCD, `https://app.vladyslavdmitriev.com`), мерж в `main` сам выкатывается через PR от CI. Открыта только часть фазы 6 (правка `CLAUDE.md`) и несколько пунктов в конце фазы 4b. Сервер одноразовый: пересоздаётся `terraform destroy` + `apply` (в последний раз 2026-12-11).
 
 ## Цель
 
@@ -226,9 +226,10 @@ E2E_BASE_URL=https://myapp.local pnpm --filter e2e exec playwright test
 - Синхронизация цен Stripe: база на сервере одноразовая, и после пересоздания таблица `Product` пуста, а api отвечает `Unknown or unavailable price` на любой `priceId`. Поэтому Helm-хук `post-install,post-upgrade` (в ArgoCD это PostSync) запускает Job `sync-products` (`infra/helm/app/templates/sync-products-job.yaml`, скрипт `infra/helm/app/files/sync-products.js`). Он берёт активные цены из Stripe и делает upsert в `Product`, как `POST /billing/products/sync`, но без сессии ADMIN. Job получает только `DATABASE_URL` и `STRIPE_SECRET_KEY`; с заглушкой вместо ключа (локально) пропускает синхронизацию. Postgres принимает этот Job отдельным правилом NetworkPolicy (`deps.postgresClients`).
 - Ограничение: PR, созданный через `GITHUB_TOKEN`, не запускает другие workflow. Если в `protect-main` появятся обязательные проверки, придётся заменить токен на GitHub App или PAT.
 
-### Фаза 6. Документация - открыто
+### Фаза 6. Документация - README готов, `CLAUDE.md` открыто
 
-- README и `CLAUDE.md` (правит человек или основная сессия по просьбе): три режима и их команды, плюс упоминание `infra/terraform/` и правило «`terraform apply` и `destroy` только после подтверждения пользователя».
+- README переписан (2026-12-11): структура, три режима запуска и их команды, ссылки на доки, правило про `terraform apply` и `destroy`.
+- `CLAUDE.md` (правит только человек или основная сессия по явной просьбе): добавить в таблицу «Структура» строку про `infra/` и `docs/` и правило «`terraform apply` и `destroy` только после подтверждения пользователя». Открыто.
 
 ## Критерии приёмки
 
