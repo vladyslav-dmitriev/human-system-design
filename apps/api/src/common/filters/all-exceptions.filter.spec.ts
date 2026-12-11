@@ -8,6 +8,8 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 
+import { ROOT_CONTEXT, context, trace, type Context } from '@opentelemetry/api';
+
 import { AllExceptionsFilter } from './all-exceptions.filter';
 import { ErrorCode } from '../errors';
 
@@ -172,5 +174,31 @@ describe('AllExceptionsFilter', () => {
     const host = { getType: () => 'rpc' };
 
     expect(() => filter.catch(new Error('x'), host as never)).toThrow('x');
+  });
+
+  describe('traceId', () => {
+    const traceId = '4bf92f3577b34da6a3ce929d0e0e4736';
+    const withSpan = (ctx: Context) =>
+      trace.setSpanContext(ctx, {
+        traceId,
+        spanId: '00f067aa0ba902b7',
+        traceFlags: 1,
+      });
+
+    afterEach(() => jest.restoreAllMocks());
+
+    it('adds the traceId of the active span', () => {
+      jest.spyOn(context, 'active').mockReturnValue(withSpan(ROOT_CONTEXT));
+
+      const { body } = run(new Error('boom'));
+
+      expect(body).toMatchObject({ statusCode: 500, traceId });
+    });
+
+    it('adds no traceId without tracing', () => {
+      const { body } = run(new NotFoundException());
+
+      expect(body).not.toHaveProperty('traceId');
+    });
   });
 });

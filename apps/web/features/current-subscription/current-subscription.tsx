@@ -15,7 +15,8 @@ import { useLocale, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { API_URL } from "@/api";
 import { formatDate } from "@/shared/lib/price";
-import { apiErrorKey, getApiErrorCode } from "@/shared/lib/api-error";
+import { useApiErrorMessage } from "@/shared/hooks/use-api-error-message";
+import { getApiError } from "@/shared/lib/api-error";
 
 interface CurrentSubscriptionProps {
   planName?: string;
@@ -29,6 +30,7 @@ export function CurrentSubscription({
   currentPeriodEnd,
 }: CurrentSubscriptionProps) {
   const t = useTranslations();
+  const apiErrorMessage = useApiErrorMessage();
   const locale = useLocale();
 
   const [portalLoading, setPortalLoading] = useState(false);
@@ -43,9 +45,9 @@ export function CurrentSubscription({
         headers: { "Content-Type": "application/json" },
       });
       if (!response.ok) {
-        const code = await getApiErrorCode(response);
+        const apiError = await getApiError(response);
         toast.error(t("subscription_portal_failed"), {
-          description: t(apiErrorKey(code)),
+          description: apiErrorMessage(apiError),
         });
         return;
       }

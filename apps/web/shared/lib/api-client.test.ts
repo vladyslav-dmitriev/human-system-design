@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { signOut } = vi.hoisted(() => ({ signOut: vi.fn() }));
 vi.mock("next-auth/react", () => ({ signOut }));
+const { addBreadcrumb } = vi.hoisted(() => ({ addBreadcrumb: vi.fn() }));
+vi.mock("@sentry/nextjs", () => ({ addBreadcrumb }));
 
 import { apiFetch } from "./api-client";
 
@@ -22,6 +24,7 @@ describe("apiFetch", () => {
     fetchMock.mockReset();
     signOut.mockReset().mockResolvedValue(undefined);
     assign.mockReset();
+    addBreadcrumb.mockReset();
     vi.stubGlobal("fetch", fetchMock);
   });
   afterEach(() => vi.unstubAllGlobals());
@@ -55,5 +58,24 @@ describe("apiFetch", () => {
     expect(assign).toHaveBeenCalledWith(
       "/uk/login?callbackUrl=%2Fbilling%3Ftab%3Dcards&sessionExpired=1",
     );
+  });
+
+  it("пишет traceId ошибки 5xx в breadcrumb Sentry и не потребляет тело", async () => {
+    const traceId = "4bf92f3577b34da6a3ce929d0e0e4736";
+    fetchMock.mockResolvedValue(json(500, { code: "INTERNAL", traceId }));
+    const response = await apiFetch("/api/x");
+    expect(addBreadcrumb).toHaveBeenCalledWith(
+      expect.objectContaining({
+        category: "api",
+        data: { status: 500, traceId },
+      }),
+    );
+    await expect(response.json()).resolves.toMatchObject({ traceId });
+  });
+
+  it("без traceId breadcrumb не пишет", async () => {
+    fetchMock.mockResolvedValue(json(502, { code: "INTERNAL" }));
+    await apiFetch("/api/x");
+    expect(addBreadcrumb).not.toHaveBeenCalled();
   });
 });

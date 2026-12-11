@@ -17,7 +17,8 @@ import type { StripeCardElementOptions } from "@stripe/stripe-js";
 import { useTranslations } from "next-intl";
 import { useTheme } from "next-themes";
 import { API_URL } from "@/api";
-import { apiErrorKey, getApiErrorCode } from "@/shared/lib/api-error";
+import { useApiErrorMessage } from "@/shared/hooks/use-api-error-message";
+import { getApiError } from "@/shared/lib/api-error";
 interface AddCardFormProps {
   onSuccess: () => Promise<void>;
 }
@@ -48,6 +49,7 @@ export const AddCardForm: React.FC<AddCardFormProps> = ({ onSuccess }) => {
   const elements = useElements();
 
   const t = useTranslations();
+  const apiErrorMessage = useApiErrorMessage();
 
   const [isProcessing, setIsProcessing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -93,8 +95,8 @@ export const AddCardForm: React.FC<AddCardFormProps> = ({ onSuccess }) => {
 
       if (!response.ok) {
         // Текст сервера не показываем: только перевод по коду ошибки
-        const code = await getApiErrorCode(response);
-        setError(t(apiErrorKey(code)));
+        const apiError = await getApiError(response);
+        setError(apiErrorMessage(apiError));
         return;
       }
 

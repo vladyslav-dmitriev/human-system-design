@@ -18,6 +18,7 @@
   "upgrade": "Оновити",
   "upgrade_for": "Оновити за {price}",
   "prices": "Ціни",
+  "errorReference": "Код помилки: {id}",
   "errors": {
     "AUTH_INVALID_CREDENTIALS": "Неправильна пошта або пароль",
     "AUTH_EMAIL_TAKEN": "Обліковий запис з цією поштою вже існує",
