@@ -51,6 +51,7 @@ locals {
       items = [
         {
           name      = "PodNotReady"
+          dashboard = "server-k8s"
           summary   = "В namespace app есть под, который не готов принимать трафик (5 минут)"
           expr      = "sum(kube_pod_status_ready{cluster=\"${local.c}\", namespace=\"app\", condition=\"false\"})"
           op        = "gt"
@@ -61,6 +62,7 @@ locals {
         },
         {
           name      = "PodRestartingOften"
+          dashboard = "server-k8s"
           summary   = "Под в namespace app перезапустился больше 3 раз за 15 минут (CrashLoop)"
           expr      = "max(increase(kube_pod_container_status_restarts_total{cluster=\"${local.c}\", namespace=\"app\"}[15m]))"
           op        = "gt"
@@ -82,6 +84,7 @@ locals {
         },
         {
           name      = "PodOOMKilled"
+          dashboard = "server-k8s"
           summary   = "Контейнер в namespace app убит по памяти (OOMKilled) и перезапустился за последние 10 минут: поднять лимит или искать утечку"
           expr      = "sum(kube_pod_container_status_last_terminated_reason{cluster=\"${local.c}\", namespace=\"app\", reason=\"OOMKilled\"} * on(namespace, pod, container) group_left() (increase(kube_pod_container_status_restarts_total{cluster=\"${local.c}\", namespace=\"app\"}[10m]) > 0))"
           op        = "gt"
@@ -92,6 +95,7 @@ locals {
         },
         {
           name      = "PodMemoryNearLimit"
+          dashboard = "server-k8s"
           summary   = "Контейнер в namespace app использует больше 90% своего лимита памяти (10 минут): скоро OOMKilled"
           expr      = "max(max by (namespace, pod, container) (container_memory_working_set_bytes{cluster=\"${local.c}\", namespace=\"app\", container!=\"\", container!=\"POD\"}) / on(namespace, pod, container) max by (namespace, pod, container) (kube_pod_container_resource_limits{cluster=\"${local.c}\", namespace=\"app\", resource=\"memory\"}))"
           op        = "gt"
@@ -102,6 +106,7 @@ locals {
         },
         {
           name      = "PostgresVolumeAlmostFull"
+          dashboard = "server-k8s"
           summary   = "Том (PVC) в namespace app заполнен больше чем на 85%: база или очередь перестанут писать"
           expr      = "max(kubelet_volume_stats_used_bytes{cluster=\"${local.c}\", namespace=\"app\"} / kubelet_volume_stats_capacity_bytes{cluster=\"${local.c}\", namespace=\"app\"}) * 100"
           op        = "gt"
@@ -348,6 +353,7 @@ locals {
       items = [
         {
           name      = "SiteDown"
+          dashboard = "api-overview"
           summary   = "Сайт app.vladyslavdmitriev.com недоступен снаружи (меньше половины проверок успешны за 10 минут)"
           expr      = "avg(avg_over_time(probe_success{job=\"hsd-web\"}[10m]))"
           op        = "lt"
@@ -358,6 +364,7 @@ locals {
         },
         {
           name      = "ApiHealthDown"
+          dashboard = "api-overview"
           summary   = "/api/health не отвечает снаружи (меньше половины проверок успешны за 10 минут)"
           expr      = "avg(avg_over_time(probe_success{job=\"hsd-api\"}[10m]))"
           op        = "lt"
@@ -385,6 +392,7 @@ locals {
       items = [
         {
           name      = "NodeDiskAlmostFull"
+          dashboard = "server-k8s"
           summary   = "На диске сервера занято больше 85%"
           expr      = "max((1 - node_filesystem_avail_bytes{cluster=\"${local.c}\", mountpoint=\"/\", fstype!~\"tmpfs|overlay\"} / node_filesystem_size_bytes{cluster=\"${local.c}\", mountpoint=\"/\", fstype!~\"tmpfs|overlay\"}) * 100)"
           op        = "gt"
@@ -395,6 +403,7 @@ locals {
         },
         {
           name      = "NodeMemoryHigh"
+          dashboard = "server-k8s"
           summary   = "На сервере занято больше 90% памяти (10 минут)"
           expr      = "max((1 - node_memory_MemAvailable_bytes{cluster=\"${local.c}\"} / node_memory_MemTotal_bytes{cluster=\"${local.c}\"}) * 100)"
           op        = "gt"
@@ -436,7 +445,7 @@ resource "grafana_rule_group" "g" {
           summary     = rule.value.summary
           runbook_url = "https://github.com/vladyslav-dmitriev/human-system-design/blob/main/docs/runbooks.md#${lower(rule.value.name)}"
         },
-        # api-алерты ведут на дашборд API Overview
+        # алерты с полем dashboard ведут на свой дашборд (api-overview = Service Health, server-k8s = Server & Kubernetes)
         try(rule.value.dashboard, null) == null ? {} : { dashboard_url = "${var.grafana_url}/d/${rule.value.dashboard}" }
       )
       labels = {

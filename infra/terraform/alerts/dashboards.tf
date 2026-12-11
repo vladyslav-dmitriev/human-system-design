@@ -1,8 +1,18 @@
-# Дашборд «API Overview»: запросы в секунду, доля 5xx, p95 по маршрутам, кэш Redis, запросы к БД, память Node.js.
-# Перенесён из старой заготовки kube-prometheus-stack; источник данных теперь Prometheus Grafana Cloud.
+# Дашборд «Service Health (RED)» (uid остался api-overview, на него ведут ссылки алертов): доступность, RPS, доля 5xx,
+# p50/p95/p99, медленные и ошибочные маршруты, трейсы web, кэш Redis, запросы к БД, память Node.js.
+# Источники: Prometheus Grafana Cloud, Loki и Tempo (hsd-logs, hsd-traces из datasources.tf).
 resource "grafana_dashboard" "api_overview" {
   folder      = grafana_folder.hsd.uid
   config_json = file("${path.module}/dashboards/api-overview.json")
+  overwrite   = true
+
+  depends_on = [grafana_data_source.loki, grafana_data_source.tempo]
+}
+
+# Дашборд «Server & Kubernetes (USE)»: память, CPU, диск и сеть сервера, память и CPU подов против лимитов, рестарты и OOMKilled.
+resource "grafana_dashboard" "server_k8s" {
+  folder      = grafana_folder.hsd.uid
+  config_json = file("${path.module}/dashboards/server-k8s.json")
   overwrite   = true
 }
 
