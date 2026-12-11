@@ -3,12 +3,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const registerOTel = vi.fn();
 vi.mock("@vercel/otel", () => ({ registerOTel }));
 
+const sentryServerInit = vi.fn();
+vi.mock("./sentry.server.config", () => {
+  sentryServerInit();
+
+  return {};
+});
+
 const ENV_KEYS = [
   "NEXT_RUNTIME",
   "OTEL_EXPORTER_OTLP_ENDPOINT",
   "OTEL_SDK_DISABLED",
   "OTEL_SERVICE_NAME",
   "NEXT_PUBLIC_API_SERVER_URL",
+  "NEXT_PUBLIC_SENTRY_DSN",
 ] as const;
 
 describe("instrumentation register()", () => {
@@ -16,6 +24,8 @@ describe("instrumentation register()", () => {
 
   beforeEach(() => {
     registerOTel.mockClear();
+    sentryServerInit.mockClear();
+    vi.resetModules();
     for (const key of ENV_KEYS) {
       saved[key] = process.env[key];
       delete process.env[key];
@@ -88,5 +98,37 @@ describe("instrumentation register()", () => {
     expect(registerOTel).toHaveBeenCalledWith(
       expect.objectContaining({ serviceName: "custom-web" }),
     );
+  });
+  describe("Sentry", () => {
+    it("не загружает конфиг Sentry без DSN", async () => {
+      process.env.NEXT_RUNTIME = "nodejs";
+      const { register } = await import("./instrumentation");
+      await register();
+      expect(sentryServerInit).not.toHaveBeenCalled();
+    });
+
+    it("загружает конфиг Sentry в nodejs с DSN, даже без OTel endpoint", async () => {
+      process.env.NEXT_RUNTIME = "nodejs";
+      process.env.NEXT_PUBLIC_SENTRY_DSN =
+        "https://key@o1.ingest.de.sentry.io/1";
+      const { register } = await import("./instrumentation");
+      await register();
+      expect(sentryServerInit).toHaveBeenCalledTimes(1);
+      expect(registerOTel).not.toHaveBeenCalled();
+    });
+
+    it("не загружает конфиг Sentry вне nodejs", async () => {
+      process.env.NEXT_RUNTIME = "edge";
+      process.env.NEXT_PUBLIC_SENTRY_DSN =
+        "https://key@o1.ingest.de.sentry.io/1";
+      const { register } = await import("./instrumentation");
+      await register();
+      expect(sentryServerInit).not.toHaveBeenCalled();
+    });
+
+    it("экспортирует onRequestError для ошибок сервера", async () => {
+      const mod = await import("./instrumentation");
+      expect(typeof mod.onRequestError).toBe("function");
+    });
   });
 });

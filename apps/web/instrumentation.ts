@@ -5,9 +5,23 @@
  * (и OTEL_SDK_DISABLED не равен "true"). Иначе register() ничего не делает.
  * Остальные OTEL_* (протокол, сэмплер, ресурсные атрибуты, заголовки) @vercel/otel
  * читает из окружения сам.
+ *
+ * Здесь же подключается Sentry для ошибок сервера (docs/sentry.md).
  */
+import * as Sentry from "@sentry/nextjs";
+
+/** Ошибки серверных компонентов, route handlers и server actions уходят в Sentry (docs/sentry.md) */
+export const onRequestError = Sentry.captureRequestError;
+
 export async function register(): Promise<void> {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
+
+  // Sentry ловит только ошибки и не трогает OpenTelemetry (см. sentry.server.config.ts).
+  // Включается DSN, заданным при сборке: без него конфиг даже не загружается.
+  if (process.env.NEXT_PUBLIC_SENTRY_DSN) {
+    await import("./sentry.server.config");
+  }
+
   if (!process.env.OTEL_EXPORTER_OTLP_ENDPOINT) return;
   if (process.env.OTEL_SDK_DISABLED === "true") return;
 

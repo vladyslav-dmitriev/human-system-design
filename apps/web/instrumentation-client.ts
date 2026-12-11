@@ -1,0 +1,23 @@
+/**
+ * Sentry в браузере: только необработанные ошибки и ошибки из error boundary.
+ * Без NEXT_PUBLIC_SENTRY_DSN ничего не делает. Подробности: docs/sentry.md.
+ */
+import * as Sentry from "@sentry/nextjs";
+import {
+  SENTRY_DATA_COLLECTION,
+  SENTRY_DENY_URLS,
+  SENTRY_DSN,
+  SENTRY_IGNORE_ERRORS,
+  scrubEvent,
+} from "@/shared/lib/sentry";
+
+if (SENTRY_DSN) {
+  Sentry.init({
+    dsn: SENTRY_DSN,
+    environment: process.env.NEXT_PUBLIC_SENTRY_ENVIRONMENT || undefined,
+    dataCollection: SENTRY_DATA_COLLECTION,
+    ignoreErrors: SENTRY_IGNORE_ERRORS,
+    denyUrls: SENTRY_DENY_URLS,
+    beforeSend: scrubEvent,
+  });
+}
