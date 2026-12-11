@@ -70,6 +70,8 @@ ARG SENTRY_ORG
 ARG SENTRY_PROJECT
 ARG SENTRY_URL
 ARG SENTRY_RELEASE
+# Grafana Faro (RUM, docs/observability.md): адрес коллектора публичный, без него Faro не подключается
+ARG NEXT_PUBLIC_FARO_URL
 ENV NEXT_PUBLIC_API_CLIENT_URL=${NEXT_PUBLIC_API_CLIENT_URL} \
     NEXT_PUBLIC_API_SERVER_URL=${NEXT_PUBLIC_API_SERVER_URL} \
     NEXT_PUBLIC_STRIPE_PUBLIC_KEY=${NEXT_PUBLIC_STRIPE_PUBLIC_KEY} \
@@ -82,6 +84,7 @@ ENV NEXT_PUBLIC_API_CLIENT_URL=${NEXT_PUBLIC_API_CLIENT_URL} \
     SENTRY_PROJECT=${SENTRY_PROJECT} \
     SENTRY_URL=${SENTRY_URL} \
     SENTRY_RELEASE=${SENTRY_RELEASE} \
+    NEXT_PUBLIC_FARO_URL=${NEXT_PUBLIC_FARO_URL} \
     NEXT_TELEMETRY_DISABLED=1
 # Без секрета (локальная сборка, PR) токен пустой: sourcemaps не загружаются, сборка проходит как раньше
 RUN --mount=type=secret,id=sentry_auth_token \

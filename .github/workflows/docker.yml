@@ -116,6 +116,7 @@ jobs:
             SENTRY_PROJECT=${{ vars.SENTRY_PROJECT }}
             SENTRY_URL=${{ vars.SENTRY_URL }}
             SENTRY_RELEASE=sha-${{ github.event.workflow_run.head_sha }}
+            NEXT_PUBLIC_FARO_URL=${{ vars.NEXT_PUBLIC_FARO_URL }}
           # Токен sourcemaps Sentry: только как BuildKit secret (не попадает в слои). Нет секрета в репозитории - загрузки нет, сборка не падает.
           secrets: ${{ secrets.SENTRY_AUTH_TOKEN && format('sentry_auth_token={0}', secrets.SENTRY_AUTH_TOKEN) || '' }}
           cache-from: type=gha,scope=${{ matrix.service }}
