@@ -13,14 +13,14 @@
 - Трейсы: OTLP/HTTP (4318) от api и web на Alloy `alloy-receiver` (namespace `monitoring`), оттуда OTLP/gRPC в Grafana Cloud Traces (Tempo).
 - API на CommonJS, поэтому ESM-loader для OTel не нужен: `src/tracing.ts` импортируется первой строкой `src/main.ts`. Инструментации подключаем явным списком (http, express, nestjs-core, pg, ioredis, undici, amqplib, pino), а не `auto-instrumentations-node` целиком: лимит памяти пода был 384 Mi (теперь 512 Mi).
 - Prisma идёт через `@prisma/adapter-pg`, SQL-спаны даёт инструментация `pg`. Параметры SQL в спаны не пишем.
-- Оговорка про охват: сквозной трейс получится для цепочки SSR (Next.js) → API → БД. Запросы, которые браузер шлёт в API напрямую через ingress, начинают трейс на API, пока не включён Faro (`NEXT_PUBLIC_FARO_URL`): с ним трейс начинается в браузере.
-- Расширения (PR 120, 121, 123–127): задачи BullMQ в трейсе запроса, JSON-логи web с `trace_id`, корневой спан Traefik, tail-сэмплинг в Alloy, exemplars на гистограмме задержки, `traceId` в теле ошибок API, Faro RUM. Подробности в разделе «Расширения».
+- Оговорка про охват: сквозной трейс получится для цепочки SSR (Next.js) → API → БД. Запросы, которые браузер шлёт в API напрямую через ingress, начинают трейс в Traefik (PR 126). Трейсинг из браузера не включаем: Faro собирает только Web Vitals.
+- Расширения (PR 120, 121, 123–127): задачи BullMQ в трейсе запроса, JSON-логи web с `trace_id`, корневой спан Traefik, tail-сэмплинг в Alloy, exemplars на гистограмме задержки, `traceId` в теле ошибок API, Faro для Web Vitals. Подробности в разделе «Расширения».
 
 ## Поток данных
 
 ```
-Browser (Faro) ─traceparent─▶ Traefik ─▶ web (Next SSR, @vercel/otel) ─traceparent─▶ api (NestJS, OTel SDK) ─job─▶ BullMQ worker
-   │ Faro collector              │ OTLP/HTTP :4318 (Traefik, web, api)                        │ pino JSON в stdout (api и web)
+Browser ─▶ Traefik ─▶ web (Next SSR, @vercel/otel) ─traceparent─▶ api (NestJS, OTel SDK) ─job─▶ BullMQ worker
+   │ Faro: Web Vitals            │ OTLP/HTTP :4318 (Traefik, web, api)                        │ pino JSON в stdout (api и web)
    ▼                             ▼
 Grafana Cloud        Alloy alloy-receiver ─▶ Alloy traces-sampler (tail) ─ OTLP/gRPC ─▶ Grafana Cloud Traces (Tempo)
 (Frontend Obs.)      stdout подов ─▶ Alloy alloy-logs ─▶ Grafana Cloud Logs (Loki)
@@ -223,7 +223,7 @@ Gauge'и очередей считаются в момент скрейпа `/me
 
 ## Расширения (бывший блок «Вне объёма», PR 120, 121, 123–127)
 
-Решения приняты 2026-12-11: tail-сэмплинг в Alloy вместо снижения головного сэмплера, Faro с Web Vitals и трейсингом fetch (ошибки JS остаются в Sentry), `traceId` в теле ошибки с показом пользователю на 5xx, по PR на пункт.
+Решения приняты 2026-12-11: tail-сэмплинг в Alloy вместо снижения головного сэмплера, Faro только для Web Vitals реальных пользователей (ошибки JS остаются в Sentry, трейс начинается в Traefik), `traceId` в теле ошибки с показом пользователю на 5xx, по PR на пункт.
 
 | Пункт                                 | PR  | Где                                                                    | После мержа                                                                   |
 | ------------------------------------- | --- | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
@@ -233,7 +233,7 @@ Gauge'и очередей считаются в момент скрейпа `/me
 | JSON-логи web                         | 124 | `apps/web/shared/lib/json-console.ts`, `LOG_FORMAT: json`              | ничего: деплой web                                                            |
 | Тюнинг и tail-based сэмплинг          | 125 | `infra/helm/monitoring/values.yaml`                                    | под `monitoring-grafana-cloud-traces-sampler` Ready, объём трейсов падает     |
 | Трейсинг Traefik                      | 126 | `infra/k8s/traefik/helmchartconfig.yaml`                               | в трейсе страницы корень `hsd-traefik`                                        |
-| Faro RUM                              | 127 | `apps/web/shared/lib/faro.ts`                                          | создать приложение Frontend Observability, `NEXT_PUBLIC_FARO_URL` в Variables |
+| Faro (Web Vitals)                     | 127 | `apps/web/shared/lib/faro.ts`                                          | создать приложение Frontend Observability, `NEXT_PUBLIC_FARO_URL` в Variables |
 
 **Очереди.** Адаптер интерфейса `telemetry` BullMQ 5 поверх `@opentelemetry/api`: задача несёт `traceparent`, поэтому `add <queue>.<job>` → `process <queue>` → спаны Postgres и Redis внутри обработчика лежат в трейсе запроса. Служебные операции воркера (опрос `getNextJob`, проверка зависших задач) трейсятся только внутри существующего трейса, иначе каждые несколько секунд появлялся бы пустой трейс. Упавшая задача помечает спан ошибкой.
 
@@ -247,7 +247,7 @@ Gauge'и очередей считаются в момент скрейпа `/me
 
 **Traefik.** OTLP/HTTP на `alloy-receiver`, `serviceName: hsd-traefik`, `sampleRate: 1.0`. Traefik стал корнем трейса: видно время на краю до спанов web и api. Query-параметры маскируются, заголовки не пишем.
 
-**Faro.** Включается `NEXT_PUBLIC_FARO_URL` при сборке (модуль грузится отдельным чанком). Собираем Web Vitals, сессию (только во вкладке), просмотры, тайминги навигации и ресурсов, спаны fetch; `traceparent` уходит только на origin API и свой origin. Перед отправкой из всех URL вырезаются query и hash. Ошибки JS и консоль не собираем. Браузерные спаны идут в Grafana Cloud мимо Alloy, tail-сэмплинг их не режет.
+**Faro.** Нужен для Web Vitals реальных пользователей (LCP, INP, CLS, FCP, TTFB по страницам в Grafana Cloud → Frontend Observability). Включается `NEXT_PUBLIC_FARO_URL` при сборке, модуль грузится отдельным чанком. Собираем только Web Vitals и сессию (во вкладке, без cookie); ошибки JS и консоль остаются в Sentry, трейсинг из браузера не включаем. Перед отправкой из всех URL вырезаются query и hash. Если понадобится трейс от браузера, добавляется `@grafana/faro-web-tracing` с `traceparent` только на origin API.
 
 Остаются вне объёма: spanmetrics (метрики из спанов; HTTP-метрики уже есть в prom-client) и локальный стек в docker-compose.
 
