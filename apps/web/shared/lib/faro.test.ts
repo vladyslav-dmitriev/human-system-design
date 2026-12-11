@@ -1,41 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const { initializeFaro } = vi.hoisted(() => ({ initializeFaro: vi.fn() }));
-vi.mock("@grafana/faro-web-sdk", () => {
-  class Instrumentation {
-    constructor(readonly options?: unknown) {}
-  }
-  return {
-    initializeFaro,
-    PerformanceInstrumentation: class extends Instrumentation {},
-    SessionInstrumentation: class extends Instrumentation {},
-    ViewInstrumentation: class extends Instrumentation {},
-    WebVitalsInstrumentation: class extends Instrumentation {},
-  };
-});
-vi.mock("@grafana/faro-web-tracing", () => ({
-  TracingInstrumentation: class {
-    constructor(readonly options?: unknown) {}
-  },
+vi.mock("@grafana/faro-web-sdk", () => ({
+  initializeFaro,
+  SessionInstrumentation: class SessionInstrumentation {},
+  WebVitalsInstrumentation: class WebVitalsInstrumentation {},
 }));
 
-import { apiOriginPattern, beforeSend, scrubUrls } from "./faro";
-
-describe("apiOriginPattern", () => {
-  it("совпадает только с origin API", () => {
-    const pattern = apiOriginPattern("https://api.example.com/v1");
-    expect(pattern?.test("https://api.example.com/todo")).toBe(true);
-    expect(pattern?.test("https://api.example.com")).toBe(true);
-    expect(pattern?.test("https://api.example.com.evil.io/x")).toBe(false);
-    expect(pattern?.test("https://evil.io/?u=https://api.example.com")).toBe(
-      false,
-    );
-  });
-
-  it.each([undefined, "", "not a url"])("нет шаблона для %s", (value) => {
-    expect(apiOriginPattern(value)).toBeUndefined();
-  });
-});
+import { beforeSend, scrubUrls } from "./faro";
 
 describe("scrubUrls", () => {
   it("убирает query и hash во всех URL записи, остальное не трогает", () => {
@@ -44,9 +16,9 @@ describe("scrubUrls", () => {
         page: { url: "https://app.example.com/en/verify-email?token=secret" },
       },
       payload: {
-        attributes: {
-          "http.url": "https://api.example.com/auth?code=123#x",
-          "http.method": "GET",
+        context: {
+          largestShiftTarget: "div.card",
+          lcpUrl: "https://app.example.com/_next/image?url=%2Fhero.png#x",
           note: "what? not a url",
         },
         list: ["/en/reset?token=abc", 42, null],
@@ -55,9 +27,9 @@ describe("scrubUrls", () => {
     expect(scrubUrls(item)).toEqual({
       meta: { page: { url: "https://app.example.com/en/verify-email" } },
       payload: {
-        attributes: {
-          "http.url": "https://api.example.com/auth",
-          "http.method": "GET",
+        context: {
+          largestShiftTarget: "div.card",
+          lcpUrl: "https://app.example.com/_next/image",
           note: "what? not a url",
         },
         list: ["/en/reset", 42, null],
@@ -87,9 +59,8 @@ describe("initFaro", () => {
     expect(initializeFaro).not.toHaveBeenCalled();
   });
 
-  it("включает Faro без ошибок и консоли, traceparent только в API", async () => {
+  it("включает только Web Vitals и сессию во вкладке", async () => {
     vi.stubEnv("NEXT_PUBLIC_FARO_URL", "https://faro.example.com/collect/k");
-    vi.stubEnv("NEXT_PUBLIC_API_CLIENT_URL", "https://api.example.com");
     const { initFaro } = await import("./faro");
     initFaro();
 
@@ -98,17 +69,14 @@ describe("initFaro", () => {
       url: string;
       app: { name: string };
       sessionTracking: { persistent: boolean };
-      instrumentations: { constructor: { name: string }; options?: unknown }[];
+      instrumentations: object[];
     };
     expect(config.url).toBe("https://faro.example.com/collect/k");
     expect(config.app.name).toBe("hsd-web");
     expect(config.sessionTracking.persistent).toBe(false);
-    const tracing = config.instrumentations.at(-1)?.options as {
-      instrumentationOptions: { propagateTraceHeaderCorsUrls: RegExp[] };
-    };
-    const [pattern] =
-      tracing.instrumentationOptions.propagateTraceHeaderCorsUrls;
-    expect(pattern?.test("https://api.example.com/todo")).toBe(true);
-    expect(config.instrumentations).toHaveLength(5);
+    expect(config.instrumentations.map((i) => i.constructor.name)).toEqual([
+      "WebVitalsInstrumentation",
+      "SessionInstrumentation",
+    ]);
   });
 });

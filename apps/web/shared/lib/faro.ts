@@ -1,43 +1,25 @@
 /**
- * Grafana Faro (RUM): Web Vitals, сессии, просмотры страниц, тайминги загрузки и трейсы fetch из браузера.
+ * Grafana Faro (RUM) для Web Vitals реальных пользователей: LCP, INP, CLS, FCP, TTFB по страницам.
  * Подробности: docs/observability.md.
  *
  * Включается только если при сборке задан NEXT_PUBLIC_FARO_URL (адрес коллектора Frontend Observability
  * в Grafana Cloud, публичный). Без него модуль даже не загружается (см. instrumentation-client.ts).
  *
- * Ошибки JS и консоль Faro не собирает: ошибки уже идут в Sentry (docs/sentry.md).
- * Запросы к API получают traceparent, поэтому трейс начинается в браузере и продолжается в Traefik, web и api.
+ * Собираем только Web Vitals и сессию (по ней Frontend Observability группирует замеры).
+ * Ошибки JS и консоль не собираем (это Sentry), трейсы из браузера тоже: трейс запроса начинается в Traefik.
  */
 import {
   initializeFaro,
-  PerformanceInstrumentation,
   SessionInstrumentation,
-  ViewInstrumentation,
   WebVitalsInstrumentation,
   type TransportItem,
 } from "@grafana/faro-web-sdk";
-import { TracingInstrumentation } from "@grafana/faro-web-tracing";
 
 import { stripUrlSecrets } from "./sentry";
 
 export const FARO_URL = process.env.NEXT_PUBLIC_FARO_URL;
 
 const FARO_APP_NAME = "hsd-web";
-
-const escapeRegExp = (value: string) =>
-  value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-/** Origin API для браузера: только туда (и на свой origin) уходит traceparent */
-export const apiOriginPattern = (
-  apiClientUrl: string | undefined,
-): RegExp | undefined => {
-  if (!apiClientUrl) return undefined;
-  try {
-    return new RegExp(`^${escapeRegExp(new URL(apiClientUrl).origin)}(/|$)`);
-  } catch {
-    return undefined;
-  }
-};
 
 const URL_WITH_SECRETS = /^(https?:)?\/\/[^\s]*[?#]|^\/[^\s]*[?#]/;
 
@@ -63,8 +45,6 @@ export const beforeSend = (item: TransportItem): TransportItem =>
 export function initFaro(): void {
   if (!FARO_URL) return;
 
-  const apiOrigin = apiOriginPattern(process.env.NEXT_PUBLIC_API_CLIENT_URL);
-
   initializeFaro({
     url: FARO_URL,
     app: {
@@ -77,13 +57,6 @@ export function initFaro(): void {
     instrumentations: [
       new WebVitalsInstrumentation(),
       new SessionInstrumentation(),
-      new ViewInstrumentation(),
-      new PerformanceInstrumentation(),
-      new TracingInstrumentation({
-        instrumentationOptions: {
-          propagateTraceHeaderCorsUrls: apiOrigin ? [apiOrigin] : [],
-        },
-      }),
     ],
   });
 }

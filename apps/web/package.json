@@ -19,7 +19,6 @@
     "@amplitude/analytics-browser": "^2.42.5",
     "@auth/core": "^0.41.3",
     "@grafana/faro-web-sdk": "^2.16.0",
-    "@grafana/faro-web-tracing": "^2.16.0",
     "@growthbook/growthbook-react": "^1.6.5",
     "@marsidev/react-turnstile": "^1.5.3",
     "@opentelemetry/api": "~1.9.1",

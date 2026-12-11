@@ -2,7 +2,7 @@
  * Sentry в браузере: только необработанные ошибки и ошибки из error boundary.
  * Без NEXT_PUBLIC_SENTRY_DSN ничего не делает. Подробности: docs/sentry.md.
  *
- * Grafana Faro (Web Vitals, сессии, трейсы fetch): только при NEXT_PUBLIC_FARO_URL,
+ * Grafana Faro (Web Vitals реальных пользователей): только при NEXT_PUBLIC_FARO_URL,
  * модуль грузится отдельным чанком. Подробности: shared/lib/faro.ts, docs/observability.md.
  */
 import * as Sentry from "@sentry/nextjs";

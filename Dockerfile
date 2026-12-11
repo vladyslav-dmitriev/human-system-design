@@ -70,7 +70,7 @@ ARG SENTRY_ORG
 ARG SENTRY_PROJECT
 ARG SENTRY_URL
 ARG SENTRY_RELEASE
-# Grafana Faro (RUM, docs/observability.md): адрес коллектора публичный, без него Faro не подключается
+# Grafana Faro (Web Vitals, docs/observability.md): адрес коллектора публичный, без него Faro не подключается
 ARG NEXT_PUBLIC_FARO_URL
 ENV NEXT_PUBLIC_API_CLIENT_URL=${NEXT_PUBLIC_API_CLIENT_URL} \
     NEXT_PUBLIC_API_SERVER_URL=${NEXT_PUBLIC_API_SERVER_URL} \
