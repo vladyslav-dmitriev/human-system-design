@@ -7,7 +7,7 @@
 - kubectl на проде работает через SSH на сервере: `ssh deploy@<ip сервера> 'sudo k3s kubectl -n app get pods'`. IP: `terraform output ipv4` в `infra/terraform` (адрес не меняется между `destroy` и `apply`).
 - Алерты `critical` дублируются в Telegram (контакт `telegram-owner`), `warning` приходят только письмом. Если в Telegram тихо, а письма идут: проверьте токен и chat_id (Grafana -> Alerting -> Contact points -> `telegram-owner` -> Test) и что боту писали первым сообщением.
 - Прод намеренно выключается `terraform destroy`. Если алерты пришли, а прод выключен, значит забыт шаг `terraform apply -var prod_enabled=false` в `infra/terraform/alerts` (см. `infra/terraform/README.md`).
-- Дашборд API Overview, Explore (Prometheus `grafanacloud-prom`, Loki `grafanacloud-logs`, Tempo `grafanacloud-traces`) и дашборд «API Logs & Traces» в папке `human-system-design (prod)`.
+- Дашборд Service Health (RED), Explore (Prometheus `grafanacloud-prom`, Loki `grafanacloud-logs`, Tempo `grafanacloud-traces`) и дашборд «API Logs & Traces» в папке `human-system-design (prod)`.
 - Ошибка со свежим релизом: откатить образ (`infra/helm/app/values-prod.yaml`, предыдущий `sha-...` из истории коммитов `chore(deploy)`), ArgoCD выкатит его сам.
 
 ## ApiDown
@@ -23,7 +23,7 @@
 
 Больше 5% ответов api с кодом 5xx за 5 минут.
 
-1. Дашборд API Overview: какие маршруты (`route`) отдают 5xx.
+1. Дашборд Service Health (RED): какие маршруты (`route`) отдают 5xx.
 2. Логи: в «API Logs & Traces» или Loki `{cluster="hsd-prod", namespace="app", container="api"} | json | level >= 50`.
 3. Трейс запроса: в логе кнопка «Открыть трейс» по `trace_id`, посмотреть спан с ошибкой (БД, Redis, внешний сервис).
 4. Типичные причины: недоступна БД или Redis, исчерпаны соединения, ошибка нового релиза, сбой внешнего API (Stripe, SendGrid).
@@ -32,7 +32,7 @@
 
 p95 времени ответа выше 1 секунды 10 минут.
 
-1. API Overview: какой маршрут медленный; Tempo: `{ resource.service.name = "hsd-api" && duration > 1s }`.
+1. Service Health (RED): какой маршрут медленный; Tempo: `{ resource.service.name = "hsd-api" && duration > 1s }`.
 2. В трейсе найти самый длинный спан (SQL, внешний HTTP, Redis).
 3. Причины: тяжёлый запрос без индекса, нехватка CPU или памяти на сервере (`NodeMemoryHigh`), холодный старт после выката.
 
