@@ -1,6 +1,6 @@
 # Kubernetes: локально через minikube, на сервере через k3s
 
-Статус: фазы 0-3 готовы, фазы 4-5 (сервер) ждут реализации. Обновлено 2026-11-26.
+Статус (2026-12-11): фазы 0-5 готовы, прод работает на Hetzner (k3s, ArgoCD, `https://app.vladyslavdmitriev.com`), мерж в `main` сам выкатывается через PR от CI. Открыта только фаза 6 (README) и несколько пунктов в конце фазы 4b. Сервер одноразовый: пересоздаётся `terraform destroy` + `apply` (в последний раз 2026-12-11).
 
 ## Цель
 
@@ -40,14 +40,14 @@ AWS (EKS, S3) не используем: для текущей цели дост
 ## Решения
 
 1. **На сервере k3s, а не minikube.** minikube рассчитан на локальную машину. k3s ставится одной командой, держит нагрузку и потребляет мало памяти. Для Helm-чарта разницы нет.
-2. **Один чарт, разные values.** Всё общее лежит в `values.yaml`, отличия только в `values-local.yaml` и `values-prod.yaml` (образ, хост, TLS, ресурсы, число реплик). Текущий `values-dev.yaml` переименовать в `values-local.yaml`.
-3. **Ingress через Traefik, а не ingress-nginx.** Проект ingress-nginx в 2026 году перестал развиваться (Kubernetes объявил о его retirement). Traefik уже встроен в k3s, в minikube он ставится Helm-чартом. Так локально и на сервере будет одинаково. ArgoCD-приложение `ingress-nginx` убрать.
+2. **Один чарт, разные values.** Всё общее лежит в `values.yaml`, отличия только в `values-local.yaml` и `values-prod.yaml` (образ, хост, TLS, ресурсы, число реплик).
+3. **Ingress через Traefik, а не ingress-nginx.** Проект ingress-nginx в 2026 году перестал развиваться (Kubernetes объявил о его retirement). Traefik уже встроен в k3s, в minikube он ставится Helm-чартом. Так локально и на сервере будет одинаково. ArgoCD-приложение `ingress-nginx` удалено.
 4. **Образы в GHCR.** Репозиторий публичный, так что хранение и скачивание бесплатные. Сервер x86, поэтому образы собираются только под `linux/amd64`.
 5. **ArgoCD только на сервере.** Он сам забирает изменения из git, поэтому API кластера не нужно открывать в интернет, а GitHub Actions не нужен kubeconfig. Локально ArgoCD не ставим: `helm upgrade --install` проще, и не нужно пушить, чтобы проверить изменения.
-6. **Секреты на сервере через Sealed Secrets.** В git лежат только зашифрованные `SealedSecret`, расшифровать их может только контроллер в кластере. Локально секреты создаёт скрипт из `.env`, и запускает его пользователь сам. Пустые файлы `infra/helm/secrets/*` удалить.
+6. **Секреты на сервере через Sealed Secrets.** В git лежат только зашифрованные `SealedSecret`, расшифровать их может только контроллер в кластере. Локально секреты создаёт скрипт из `.env`, и запускает его пользователь сам.
 7. **Обновление тега образа.** CI собирает образ с тегом `sha-<commit>` и через PR (см. фазу 5) меняет этот тег в `values-prod.yaml` с пометкой `[skip ci]`, после чего ArgoCD выкатывает новую версию. Внешний gitops-репозиторий (`your-org/fullstack-gitops` в `helm.yml`) не нужен.
 8. **БД.** Postgres, Redis и RabbitMQ работают в кластере на томах (на k3s это встроенный `local-path`). Бэкап Postgres делает CronJob с `pg_dump` в бакет Cloudflare R2. Образы Bitnami проверить: в 2025 году Bitnami убрал бесплатные образы из основного репозитория. Если они не скачиваются, использовать официальные образы `postgres`, `redis`, `rabbitmq` (простой StatefulSet) или оператор CloudNativePG для Postgres.
-9. **Мониторинг (kube-prometheus-stack) не используем (заготовка удалена).** На 4 GB он не поместится вместе с приложением. Включать только на сервере, где 8 GB и больше. На 4 GB вместо него Grafana Cloud free: в кластер ставится лёгкий агент (Grafana Alloy), который отправляет метрики, логи и трейсы наружу (трейсы и JSON-логи с traceId: `docs/observability.md`).
+9. **Мониторинг (kube-prometheus-stack) не используем (заготовка удалена).** Он тяжёлый для одного сервера рядом с приложением, лёгкий агент и Grafana Cloud дешевле по памяти. На маленьких серверах вместо него Grafana Cloud free: в кластер ставится лёгкий агент (Grafana Alloy), который отправляет метрики, логи и трейсы наружу (трейсы и JSON-логи с traceId: `docs/observability.md`).
 10. **Сервер создаёт Terraform.** Каталог `infra/terraform/` описывает SSH-ключ, файрвол, сервер Hetzner (с cloud-init, который ставит k3s) и DNS-записи в Cloudflare. Terraform, а не OpenTofu: оба совместимы по синтаксису, но Terraform проще гуглить. Если лицензия HashiCorp станет проблемой, переход на OpenTofu не требует переписывать код.
 11. **State Terraform лежит в R2**, а не в git и не только на ноутбуке (backend `s3` с endpoint R2). State может содержать секреты, поэтому бакет приватный, а `*.tfstate`, `*.tfvars` и `.terraform/` в `.gitignore`. Токены (`HCLOUD_TOKEN`, `CLOUDFLARE_API_TOKEN`, ключи R2) передаются переменными окружения и не попадают в git и в чат. Реализовано: `backend "s3" {}` в обоих корнях, параметры подключения в `backend.hcl` (не в git), порядок миграции в `infra/terraform/README.md`.
 12. **`terraform apply` запускает человек.** CI делает только `terraform fmt -check` и `terraform validate`. Автоматический apply из CI не нужен: он требует токены облака в GitHub Secrets, а выгоды для одного сервера нет.
@@ -72,35 +72,35 @@ AWS (EKS, S3) не используем: для текущей цели дост
 
 ## Фазы
 
-### Фаза 0. Порядок в compose (devops)
+### Фаза 0. Порядок в compose (devops) - реализовано
 
 - Многоэтапный `Dockerfile`: стадии `dev` (для compose, `build.target: dev`), `api` и `web` (prod).
 - pgadmin и label-backup вынести в профиль `tools` (`docker compose --profile tools up`).
 - Поведение compose для разработки не меняется.
 
-### Фаза 1. Образы (devops + frontend)
+### Фаза 1. Образы (devops + frontend) - реализовано
 
 - frontend: `output: 'standalone'` в `apps/web/next.config.js`.
-- devops: prod-стадия для web. Облегчить api-образ: сейчас в финальный образ копируется весь builder.
+- devops: prod-стадия для web и облегчённый api-образ (в финальный образ попадают только `dist`, prod `node_modules`, схема и миграции Prisma).
 - devops: `docker.yml` собирает api (target `prod`) и web (target `web`), `linux/amd64`, тег `sha-<полный коммит>`, публикует в `ghcr.io/vladyslav-dmitriev/human-system-design-api` и `human-system-design-web`.
-- devops: убрать или исправить `release.yml`, он ссылается на несуществующий `apps/*/Dockerfile` и `your-org`.
+- devops: `release.yml` удалён (ссылался на несуществующие Dockerfile и `your-org`).
 
-### Фаза 1b. S3-хранилище с поддержкой R2 (backend)
+### Фаза 1b. S3-хранилище с поддержкой R2 (backend) - реализовано
 
 - `s3.service.ts`: необязательные `AWS_S3_ENDPOINT` и `AWS_S3_PUBLIC_URL`. Если заданы, `S3Client` получает `endpoint`, а `upload` возвращает ссылку на `AWS_S3_PUBLIC_URL`; если нет, поведение прежнее (AWS).
 - Обновить `apps/api/.env.example`, `apps/api/src/config/` (если там валидация env) и unit-тест `s3.service.spec.ts`.
 - Это не меняет контракт между web и api: меняется только значение ссылки на файл. Если web разрешает картинки по списку доменов (`next.config.js`, `images.remotePatterns`), добавить домен бакета R2.
 
-### Фаза 2. Helm-чарт приложения (devops, backend по health-эндпоинту)
+### Фаза 2. Helm-чарт приложения (devops, backend по health-эндпоинту) - реализовано
 
-- Заменить шаблонный `infra/helm/app` (сейчас там nginx из `helm create`):
+- Шаблонный чарт `infra/helm/app` (nginx из `helm create`) заменён на свой, в нём:
   - Deployment и Service для `api` (3001) и `web` (3000);
   - ConfigMap с обычными переменными и ссылка на Secret с секретами (имена ключей как в `.env.example`);
   - Job `prisma migrate deploy` как Helm hook `pre-install,pre-upgrade`;
   - probes: backend добавляет `GET /health`, если его нет;
   - Ingress с правилами из nginx-шаблона: `/api/auth` → web, `/api` → api со срезанием префикса, `/api/metrics`, `/api/service-auth/validate` и `/api/docs` → 404, `/` → web;
   - ServiceMonitor включается флагом, по умолчанию выключен.
-- Зависимости: Postgres, Redis и RabbitMQ. RabbitMQ сейчас нет вообще.
+- Зависимости: Postgres, Redis и RabbitMQ вынесены в отдельный чарт `infra/helm/deps`.
 - CI: `helm lint` и `helm template` с обоими values-файлами.
 
 ### Фаза 3. Локальный minikube (devops) - реализовано
@@ -153,7 +153,7 @@ E2E_BASE_URL=https://myapp.local pnpm --filter e2e exec playwright test
 
 - Найдено при первом прогоне e2e на minikube, всё исправлено: web в production ставил cookie `__Secure-next-auth.session-token`, а api там принимает только `__Secure-authjs.session-token`, поэтому каждый авторизованный запрос получал 401. В compose это не видно, потому что там `NODE_ENV=development`. Кроме того, часть e2e отстала от security-правок: выход и смена email или пароля отзывают все сессии пользователя, 2FA требует текущий пароль, а письмо подтверждения отправляет сам api.
 
-### Фаза 4a. Сервер через Terraform (devops + пользователь)
+### Фаза 4a. Сервер через Terraform (devops + пользователь) - реализовано
 
 Делает пользователь (в браузере, значения токенов не передавать агентам и не коммитить):
 
@@ -175,7 +175,7 @@ E2E_BASE_URL=https://myapp.local pnpm --filter e2e exec playwright test
 
 Проверка: `terraform destroy` и затем `terraform apply` возвращают рабочий пустой кластер без ручных шагов.
 
-### Фаза 4b. Bootstrap кластера (devops)
+### Фаза 4b. Bootstrap кластера (devops) - реализовано
 
 Реализовано (шаг 1, GitOps-основа):
 
@@ -185,7 +185,7 @@ E2E_BASE_URL=https://myapp.local pnpm --filter e2e exec playwright test
 - Удалены устаревшие Application (`backend`, `frontend`, `ingress-nginx`, `postgresql`, `redis`, `monitoring`, старый `cert-manager`) и minikube-скрипт `bootstrap.sh`. AppProject сужен: `sourceRepos` и `destinations` перечислены явно.
 - **Решение (2026-11-26): ключ Sealed Secrets хранится вне git, на Mac** (`~/.config/human-system-design/sealed-secrets-key.yaml`, права 600). Сервер одноразовый, а у каждого нового кластера контроллер генерирует новый ключ, и старые SealedSecret перестали бы расшифровываться. Bootstrap восстанавливает ключ из файла ДО старта контроллера. Порядок: первый bootstrap, затем `--backup-key`, затем шифрование секретов `kubeseal`.
 
-Осталось (следующие шаги):
+Что реализовано сверх bootstrap (в порядке появления):
 
 - Секреты и зависимости (шаг 2): `infra/scripts/seal-secrets.sh` генерирует случайные пароли и шифрует `app-deps`, `app-api`, `app-web` в `infra/k8s/app-secrets/` (SealedSecret, безопасны для git; значения не печатаются). Реальные ключи Stripe, почты, R2 и т.д. шифруются отдельно: `seal-secrets.sh --overrides <env-файл>` создаёт `app-api-overrides` (подключён через `api.overridesSecret`). Applications `app-secrets` (sync-wave 1) и `deps` (sync-wave 2, чарт `infra/helm/deps`: Postgres, Redis, RabbitMQ) в namespace `app`.
 - `TRUST_PROXY` (проверено 2026-11-27): менять не нужно. Сервис Traefik в k3s с `externalTrafficPolicy: Local` сохраняет IP клиента, до api доходит один хоп (Traefik), поэтому дефолт `1` даёт верный `req.ip` для throttler.
@@ -199,10 +199,10 @@ E2E_BASE_URL=https://myapp.local pnpm --filter e2e exec playwright test
 - Почта (Resend, 2026-11-27): письма (например, счёт после оплаты) уходят через Resend, `EMAIL_PROVIDER: resend` в `values-prod.yaml`, отправитель `EMAIL_FROM=noreply@<домен>` (в SealedSecret `app-api`). Домен добавлен в Resend (регион eu-west-1, ручная настройка DNS). DNS-записи лежат в `infra/terraform/email-dns.tf`: DKIM (TXT `resend._domainkey`), два CNAME `rsend` и `send` (SPF и адрес возврата, только DNS, без прокси Cloudflare) и DMARC `p=none`. Корневые MX и SPF не затронуты. Ключ `RESEND_API_KEY` (право Sending access) создаёт человек в кабинете Resend и запечатывает `seal-secrets.sh --overrides <env-файл>`. Без подтверждённого домена Resend отправляет только на адрес владельца аккаунта. Если домен пересоздать в Resend, значения записей изменятся: обновить `email-dns.tf` и выполнить `terraform apply`.
   - Ограничения: потеря данных до 24 часов (RPO); если сервер пересоздан до первого бэкапа, восстанавливать нечего; ночной бэкап на пустой базе перезапишет `latest.dump`, но временные копии `mydb-*.dump` остаются 14 суток. Перед `terraform destroy` сделайте внеплановый бэкап: `kubectl -n app create job --from=cronjob/postgres-backup backup-manual`.
   - Ручное восстановление из другой копии: скачать нужный `mydb-*.dump` и `pg_restore --clean --if-exists --no-owner -d "$DATABASE_URL" файл` внутри пода с `psql`. Раз в квартал проверять восстановление на minikube.
-- Мониторинг (2026-11-27): Application `monitoring` (sync-wave 4, namespace `monitoring`) ставит чарт `grafana/k8s-monitoring` 4.6.2 (Alloy, kube-state-metrics, node-exporter) со значениями `infra/helm/monitoring/values.yaml`. Собирает метрики узла и подов, метрики api (`/metrics`: `http_requests_total`, `http_request_duration_seconds`, по аннотациям `k8s.grafana.com/*` на поде api; на проде включён `ENABLE_METRICS`, NetworkPolicy `allow-monitoring` пускает только namespace `monitoring`) и логи подов. Назначения: Prometheus и Loki стека Grafana Cloud Free (регион US East; тариф Free: 10 тыс. активных серий, 50 ГБ логов, хранение 14 дней). Логин и токен лежат в SealedSecret `grafana-cloud` (`infra/k8s/monitoring/grafana-cloud.yaml`), его создаёт `infra/scripts/seal-secrets.sh --grafana`: ID экземпляров и токен (Cloud access policy с правами `metrics:write`, `logs:write`) вводятся в терминале. Трейсы (2026-12-03, в работе): чарт дополнен коллектором `alloy-receiver` (OTLP 4317 gRPC и 4318 HTTP, Service `monitoring-alloy-receiver` в namespace `monitoring`) и destination `grafana-cloud-traces` в Grafana Cloud Traces; в SealedSecret добавляется ключ `tempo-username`, токену нужен скоуп `traces:write`. Приложения включаются отдельным PR (OTEL-переменные в `values-prod.yaml`), порядок и критерии в `docs/observability.md`. Старая заготовка kube-prometheus-stack (`infra/helm/vendors/monitoring`, `infra/helm/values/prod/monitoring.yaml`) удалена: алерты и дашборд «API Overview» перенесены в Terraform (`infra/terraform/alerts`), в кластере она не использовалась.
-- Алерты (2026-11-27): правила Grafana и получатель письма описаны в Terraform, корень `infra/terraform/alerts` (state `prod/alerts.tfstate` в R2, провайдер `grafana/grafana` 4.x, токен service account из переменной `GRAFANA_AUTH`, почта в `terraform.tfvars`). Правила: ApiDown, ApiHighErrorRate, ApiHighLatencyP95, PodNotReady, PodRestartingOften, PostgresBackupStale, NodeDiskAlmostFull, NodeMemoryHigh; уведомления на email, группировка по alertname, повтор раз в 4 часа. Правила узла работают после включения `hostMetrics` (node-exporter).
+- Мониторинг (2026-11-27): Application `monitoring` (sync-wave 4, namespace `monitoring`) ставит чарт `grafana/k8s-monitoring` 4.6.2 (Alloy, kube-state-metrics, node-exporter) со значениями `infra/helm/monitoring/values.yaml`. Собирает метрики узла и подов, метрики api (`/metrics`: `http_requests_total`, `http_request_duration_seconds`, по аннотациям `k8s.grafana.com/*` на поде api; на проде включён `ENABLE_METRICS`, NetworkPolicy `allow-monitoring` пускает только namespace `monitoring`) и логи подов. Назначения: Prometheus и Loki стека Grafana Cloud Free (регион US East; тариф Free: 10 тыс. активных серий, 50 ГБ логов, хранение 14 дней). Логин и токен лежат в SealedSecret `grafana-cloud` (`infra/k8s/monitoring/grafana-cloud.yaml`), его создаёт `infra/scripts/seal-secrets.sh --grafana`: ID экземпляров и токен (Cloud access policy с правами `metrics:write`, `logs:write`) вводятся в терминале. Трейсы (2026-12-10, работают на проде): чарт дополнен коллектором `alloy-receiver` (OTLP 4317 gRPC и 4318 HTTP, Service `monitoring-alloy-receiver` в namespace `monitoring`) и destination `grafana-cloud-traces` в Grafana Cloud Traces; в SealedSecret добавляется ключ `tempo-username`, токену нужен скоуп `traces:write`. Приложения включены (OTEL-переменные в `values-prod.yaml`, PR 80), подробности и критерии в `docs/observability.md`. Старая заготовка kube-prometheus-stack (`infra/helm/vendors/monitoring`, `infra/helm/values/prod/monitoring.yaml`) удалена: алерты и дашборд «API Overview» перенесены в Terraform (`infra/terraform/alerts`), в кластере она не использовалась.
+- Алерты (2026-11-27): правила Grafana и получатель письма описаны в Terraform, корень `infra/terraform/alerts` (state `prod/alerts.tfstate` в R2, провайдер `grafana/grafana` 4.x, токен service account из переменной `GRAFANA_AUTH`, почта в `terraform.tfvars`). Сейчас 31 правило (api, kubernetes, logs, queues, business, uptime, node, limits), уведомления на email и в Telegram для `critical`, группировка по папке и `severity`, повтор `critical` раз в 12 часов; разбор каждого алерта в `docs/runbooks.md`, полный список, дашборды и маршрутизация в `docs/observability.md`. Правила узла работают после включения `hostMetrics` (node-exporter).
 - Проверка доступности снаружи (2026-11-27): Grafana Synthetic Monitoring, две HTTP-проверки `hsd-web` (`/en`) и `hsd-api` (`/api/health`) с точек Frankfurt, London, Paris раз в 5 минут (около 52 тыс. запусков в месяц, лимит Free 100 тыс.), TLS обязателен. Проверки созданы в интерфейсе Grafana, алерты на них (`SiteDown`, `ApiHealthDown`, `TlsCertificateExpiresSoon`) описаны в `infra/terraform/alerts/rules.tf`.
-- R2 для загрузок (2026-11-27, код готов, включает человек): `S3StorageService` читает `AWS_S3_ENDPOINT` и `AWS_S3_PUBLIC_URL`, причина ошибки загрузки пишется в лог api (клиенту по-прежнему общий 500). Включение на проде, значения вводит человек в своём терминале:
+- R2 для загрузок (2026-11-27, код готов; включён ли на проде, из git не видно: значения лежат в запечатанном `app-api-overrides`, уточнить у владельца; включает человек): `S3StorageService` читает `AWS_S3_ENDPOINT` и `AWS_S3_PUBLIC_URL`, причина ошибки загрузки пишется в лог api (клиенту по-прежнему общий 500). Включение на проде, значения вводит человек в своём терминале:
   1. Cloudflare Dashboard → R2 → создать приватный бакет `hsd-uploads`. Публичный доступ только через свой домен: бакет → Settings → Custom Domains → `files.<домен>` (не `r2.dev`: у него лимиты и нет кэша).
   2. R2 → Manage API tokens → токен «Object Read & Write», только на бакет `hsd-uploads` (отдельный от токенов state и бэкапов). Запомнить Access Key ID, Secret Access Key и адрес S3 API `https://<account-id>.r2.cloudflarestorage.com`.
   3. В локальный env-файл (вне git) для `infra/scripts/seal-secrets.sh --overrides <файл>` записать **все** ключи, режим пересобирает весь Secret `app-api-overrides`: `AWS_REGION=auto`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_S3_BUCKET_NAME=hsd-uploads`, `AWS_S3_ENDPOINT`, `AWS_S3_PUBLIC_URL=https://files.<домен>` и прежние `STRIPE_*`, `RESEND_API_KEY`, `EMAIL_*`, `TWILIO_*`, `GOOGLE_CAPTCHA_SECRET_KEY`. Закоммитить обновлённый `infra/k8s/app-secrets/app-api-overrides.yaml`, смержить, перезапустить api.
@@ -210,12 +210,12 @@ E2E_BASE_URL=https://myapp.local pnpm --filter e2e exec playwright test
      Бакет публичный на чтение: в него нельзя класть ничего приватного, кроме объектов с неугадываемым ключом.
 - Чистка заготовок (2026-11-27): удалены `infra/helm/vendors/*` (обёртки cert-manager, ingress-nginx, postgresql, redis) и `infra/helm/values/prod/*`. Ни ArgoCD, ни CI, ни скрипты на них не ссылались: cert-manager ставится напрямую из чарта в `infra/argocd/applications/cert-manager.yaml`, Postgres/Redis/RabbitMQ описаны в `infra/helm/deps`, ingress даёт Traefik из k3s. Старый пароль Postgres из `values/prod/postgresql.yaml` остался в истории git: см. FIX.md (P1), его нужно сменить, а не только удалить файл.
 - CI для инфраструктуры (2026-11-27): `.github/workflows/terraform.yml` для каждого корня Terraform (`infra/terraform`, `ip`, `alerts`) выполняет `fmt -check`, `init -backend=false` и `validate`: без state и секретов, только синтаксис и типы. `.github/workflows/helm.yml` кроме `helm lint` и `helm template` для `app` и `deps` рендерит внешний чарт `grafana/k8s-monitoring` (версия берётся из `infra/argocd/applications/monitoring.yaml`) с `infra/helm/monitoring/values.yaml`: схема чарта ловит опечатки в ключах до выката. `terraform plan` в CI не запускается (нужны токены и доступ к R2), его по-прежнему выполняет человек перед apply.
-- **Образы deps**: рассмотреть RabbitMQ 4.x (3.13 вышел из поддержки).
+- **Образы deps (открыто)**: рассмотреть RabbitMQ 4.x (сейчас `rabbitmq:3.13-management-alpine` в `infra/helm/deps/values.yaml`, 3.13 вышел из поддержки). Образ с `rabbitmq_prometheus` и init-контейнером для `.erlang.cookie` (PR 92) при смене версии проверить заново.
 - Образы закреплены по digest (2026-11-27): `postgres`, `redis`, `rabbitmq`, `rclone` в `infra/helm/deps/values.yaml` и `infra/helm/app/values.yaml`, плюс `nginx`, `postgres`, `redis`, `rabbitmq` в `docker-compose.yml`. Формат `имя:тег@sha256:...`: тег остаётся для чтения, тянется всегда digest индекса (мультиархитектурный). Значения взяты из реестра и совпали с тем, что уже работало в кластере, поэтому версии не менялись. Обновление образа теперь осознанное: взять новый digest тега (`curl -sI` манифеста в реестре с заголовком `Accept: application/vnd.oci.image.index.v1+json`, поле `docker-content-digest`) и заменить в values. Первый выкат меняет строку образа, поэтому StatefulSet'ы postgres, redis и rabbitmq один раз перезапускаются (данные на PVC сохраняются).
-- **prisma-cli** в Dockerfile ставить с lock-файлом (сейчас `npm install` с одной закреплённой версией, транзитивные зависимости не зафиксированы).
+- **prisma-cli (открыто)** в Dockerfile ставить с lock-файлом (сейчас `npm install` с одной закреплённой версией, транзитивные зависимости не зафиксированы).
 - **Пароли deps**: при смене пароля в Secret `app-deps` пароль в уже инициализированном томе Postgres/RabbitMQ не меняется. Менять нужно и в самой БД (`ALTER USER`, `rabbitmqctl change_password`), либо пересоздавать том.
 
-### Фаза 5. CI → деплой (devops)
+### Фаза 5. CI → деплой (devops) - реализовано
 
 Решение (2026-11-26): прямые push в `main` запрещены ruleset'ом `protect-main` (исключений нет), поэтому тег обновляет **PR от CI**, а не коммит в `main`.
 
@@ -226,7 +226,7 @@ E2E_BASE_URL=https://myapp.local pnpm --filter e2e exec playwright test
 - Синхронизация цен Stripe: база на сервере одноразовая, и после пересоздания таблица `Product` пуста, а api отвечает `Unknown or unavailable price` на любой `priceId`. Поэтому Helm-хук `post-install,post-upgrade` (в ArgoCD это PostSync) запускает Job `sync-products` (`infra/helm/app/templates/sync-products-job.yaml`, скрипт `infra/helm/app/files/sync-products.js`). Он берёт активные цены из Stripe и делает upsert в `Product`, как `POST /billing/products/sync`, но без сессии ADMIN. Job получает только `DATABASE_URL` и `STRIPE_SECRET_KEY`; с заглушкой вместо ключа (локально) пропускает синхронизацию. Postgres принимает этот Job отдельным правилом NetworkPolicy (`deps.postgresClients`).
 - Ограничение: PR, созданный через `GITHUB_TOKEN`, не запускает другие workflow. Если в `protect-main` появятся обязательные проверки, придётся заменить токен на GitHub App или PAT.
 
-### Фаза 6. Документация
+### Фаза 6. Документация - открыто
 
 - README и `CLAUDE.md` (правит человек или основная сессия по просьбе): три режима и их команды, плюс упоминание `infra/terraform/` и правило «`terraform apply` и `destroy` только после подтверждения пользователя».
 
@@ -245,7 +245,7 @@ E2E_BASE_URL=https://myapp.local pnpm --filter e2e exec playwright test
 
 ## Риски
 
-- 4 GB RAM на Hetzner CX23 — впритык. Ставим лимиты ресурсов, мониторинг уходит в Grafana Cloud. Если не хватает, меняем `server_type` на `cpx32` и делаем `terraform apply` (resize на месте, данные остаются; на всякий случай сначала бэкап, а в `plan` проверить, что нет `replace`).
+- Память: сейчас `cpx32` (8 GB, значение по умолчанию `server_type`), с запасом на приложение, зависимости и мониторинг. Лимиты ресурсов заданы, мониторинг уходит в Grafana Cloud, память контролируют `NodeMemoryHigh` и `PodMemoryNearLimit`. Если нужно дешевле, `server_type` можно понизить (resize на месте, данные остаются; сначала бэкап, а в `plan` проверить, что нет `replace`), но на 4 GB стек помещается впритык.
 - Terraform state содержит секреты и привязан к R2: потеря бакета или токена означает ручной импорт ресурсов. Бакет приватный, токены хранит человек.
 - `terraform destroy` на сервере с данными удаляет диск вместе с Postgres. Запускать только после проверенного бэкапа.
 - Опечатка в правилах файрвола может закрыть SSH. Сначала `terraform plan`, правила порта 22 менять осторожно (в крайнем случае консоль Hetzner даёт доступ к серверу).
