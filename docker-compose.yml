@@ -94,25 +94,31 @@ services:
     #   - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
-    labels:
-      backup.enabled: "true"
-      backup.cron: "0 2 * * *"      # Каждый день в 2 часа ночи
-      backup.type: "postgres"
-      backup.conn: "postgresql://user:password@db:5432/mydb"
-      backup.dest: "remote"         # В S3 или MinIO
-      backup.retention: "7d"        # Хранить 7 дней
 
-  label-backup:
+  db-backup:
     # Вспомогательный сервис: docker compose --profile tools up -d
+    # Дамп при старте и раз в сутки в ./backups (формат custom, восстановление через pg_restore), хранится 7 дней.
+    # Тот же образ, что у db: версия pg_dump совпадает с сервером, docker.sock не нужен.
     profiles: ["tools"]
-    image: resulgg/label-backup@sha256:d48b1a266d73e9a125b4c4b441f4157f9b563506adc401ffdf984005e7f3f9d4
+    image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
     environment:
-      LOCAL_BACKUP_PATH: "/backups"
-      GLOBAL_RETENTION_PERIOD: "30d"
-      LOG_LEVEL: "info"
+      PGHOST: db
+      PGUSER: user
+      PGPASSWORD: password
+      PGDATABASE: mydb
+      BACKUP_KEEP_DAYS: "7"
     volumes:
       - ./backups:/backups
-      - /var/run/docker.sock:/var/run/docker.sock:ro
+    # Дамп пишется во временный файл и переименовывается только при успехе: в ./backups не бывает обрезанных дампов
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        while true; do
+          f="/backups/mydb-$$(date +%Y%m%d-%H%M%S).dump"
+          if pg_dump -Fc -f /backups/.in-progress; then mv /backups/.in-progress "$$f"; echo "backup ok: $$f"; else echo "backup failed" >&2; fi
+          find /backups -name 'mydb-*.dump' -mtime +"$$BACKUP_KEEP_DAYS" -delete
+          sleep 86400
+        done
     depends_on:
       db:
         condition: service_healthy
