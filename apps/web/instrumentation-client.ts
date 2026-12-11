@@ -1,6 +1,9 @@
 /**
  * Sentry в браузере: только необработанные ошибки и ошибки из error boundary.
  * Без NEXT_PUBLIC_SENTRY_DSN ничего не делает. Подробности: docs/sentry.md.
+ *
+ * Grafana Faro (Web Vitals реальных пользователей): только при NEXT_PUBLIC_FARO_URL,
+ * модуль грузится отдельным чанком. Подробности: shared/lib/faro.ts, docs/observability.md.
  */
 import * as Sentry from "@sentry/nextjs";
 import { config as zodConfig } from "zod";
@@ -25,4 +28,12 @@ if (SENTRY_DSN) {
     denyUrls: SENTRY_DENY_URLS,
     beforeSend: scrubEvent,
   });
+}
+
+if (process.env.NEXT_PUBLIC_FARO_URL) {
+  void import("@/shared/lib/faro")
+    .then(({ initFaro }) => initFaro())
+    .catch(() => {
+      // RUM не должен ломать страницу
+    });
 }
