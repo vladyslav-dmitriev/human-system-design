@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { API_ERROR_CODES, apiErrorKey, getApiErrorCode } from "./api-error";
+import {
+  API_ERROR_CODES,
+  apiErrorKey,
+  getApiError,
+  getApiErrorCode,
+} from "./api-error";
 
 const response = (status: number, body?: unknown, rawText?: string) =>
   ({
@@ -65,6 +70,37 @@ describe("getApiErrorCode", () => {
     await expect(
       getApiErrorCode(response(409, { code: "AUTH_EMAIL_TAKEN" })),
     ).resolves.toBe("AUTH_EMAIL_TAKEN");
+  });
+});
+
+describe("getApiError", () => {
+  const traceId = "4bf92f3577b34da6a3ce929d0e0e4736";
+
+  it("берёт traceId из тела 5xx", async () => {
+    await expect(
+      getApiError(response(500, { code: "INTERNAL", traceId })),
+    ).resolves.toEqual({ code: "INTERNAL", traceId });
+  });
+
+  it("не берёт traceId у 4xx: пользователю он не нужен", async () => {
+    await expect(
+      getApiError(response(400, { code: "VALIDATION_FAILED", traceId })),
+    ).resolves.toEqual({ code: "VALIDATION_FAILED" });
+  });
+
+  it.each([123, "not-a-trace", "<script>", traceId.toUpperCase()])(
+    "игнорирует невалидный traceId: %s",
+    async (value) => {
+      await expect(
+        getApiError(response(500, { code: "INTERNAL", traceId: value })),
+      ).resolves.toEqual({ code: "INTERNAL" });
+    },
+  );
+
+  it("без тела: только код", async () => {
+    await expect(
+      getApiError(response(502, undefined, "<html>")),
+    ).resolves.toEqual({ code: "INTERNAL" });
   });
 });
 
