@@ -13,7 +13,6 @@ type ExtraFeatureCardProps = {
   name: string;
   amount: number;
   description: string;
-  userEmail: string;
   isPurchased: boolean;
 };
 
@@ -24,7 +23,6 @@ export const ExtraFeatureCard = ({
   name,
   amount,
   description,
-  userEmail,
   isPurchased,
 }: ExtraFeatureCardProps) => {
   const t = useTranslations();
@@ -35,9 +33,9 @@ export const ExtraFeatureCard = ({
   const onClickPrioritySupport = () => {
     if (isPurchased) return;
 
+    // email в адрес не кладём: checkout берёт его из сессии (адреса страниц попадают в Session Replay, docs/sentry.md)
     const params = new URLSearchParams({
       priceId,
-      email: userEmail,
       type: "one-payment",
       billingOperation: "purchase",
     });

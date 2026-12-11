@@ -54,7 +54,15 @@ config:
     OTEL_TRACES_SAMPLER_ARG: "1.0"
     OTEL_RESOURCE_ATTRIBUTES: deployment.environment=prod
     LOG_LEVEL: info
+    # Sentry (docs/sentry.md): 5xx уходят в проект hsd-api. Пустой SENTRY_DSN = Sentry выключен.
+    # DSN не секрет (у web он и так в бандле браузера), релиз sha-<коммит> вшит в образ.
+    SENTRY_DSN: ""
+    SENTRY_ENVIRONMENT: production
+    # Ссылки из события Sentry на трейс и логи в Grafana. Тот же адрес у web ниже и в grafana_url (infra/terraform/alerts)
+    GRAFANA_URL: https://playfullion1717.grafana.net
   web:
+    # Ссылки из серверного события Sentry на трейс и логи в Grafana (docs/sentry.md)
+    GRAFANA_URL: https://playfullion1717.grafana.net
     OTEL_SERVICE_NAME: hsd-web
     OTEL_EXPORTER_OTLP_ENDPOINT: http://monitoring-alloy-receiver.monitoring.svc.cluster.local:4318
     OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf

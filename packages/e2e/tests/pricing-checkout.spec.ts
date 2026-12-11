@@ -61,7 +61,8 @@ test("pricing: choosing a plan navigates to checkout with plan params", async ({
   expect(url.searchParams.get("type")).toBe("subscription");
   expect(url.searchParams.get("billingOperation")).toMatch(/purchase|upgrade/);
   expect(url.searchParams.get("priceId")).toBeTruthy();
-  expect(url.searchParams.get("email")).toBeTruthy();
+  // email берётся из сессии, в адрес (и в Session Replay) не попадает
+  expect(url.searchParams.has("email")).toBe(false);
 });
 
 test("pricing: Free plan has no purchase button", async ({ page }) => {

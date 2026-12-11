@@ -1,4 +1,5 @@
 import './tracing';
+import './sentry';
 import 'reflect-metadata';
 
 import cookieParser from 'cookie-parser';

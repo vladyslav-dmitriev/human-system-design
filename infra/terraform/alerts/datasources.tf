@@ -7,6 +7,8 @@
 #   - в логе API (JSON от pino) поле trace_id становится ссылкой, которая открывает трейс в Tempo;
 #   - в трейсе кнопка «Logs for this trace» открывает логи подов app с этим trace_id;
 #   - точка exemplar на панели задержки API (метка trace_id у бакета гистограммы) открывает трейс.
+#   - у того же trace_id в логе есть ссылка «Найти в Sentry»: поиск проблем Sentry по тегу trace_id (docs/sentry.md).
+#     Обратная ссылка, из события Sentry в Grafana, лежит в самом событии (контекст grafana).
 #
 # Доступ на чтение: Cloud access policy со скоупами metrics:read, logs:read и traces:read (токен в TF_VAR_cloud_read_token, только в окружении
 # вашего терминала). Токен попадает в state (приватный бакет R2) в зашифрованном для Grafana виде secure_json_data.
@@ -28,6 +30,12 @@ resource "grafana_data_source" "loki" {
         url             = "$${__value.raw}"
         datasourceUid   = "hsd-traces"
         urlDisplayLabel = "Открыть трейс"
+      },
+      {
+        name            = "sentry"
+        matcherRegex    = "\"trace_id\":\"(\\w+)\""
+        url             = "${var.sentry_org_url}/issues/?project=-1&statsPeriod=14d&query=trace_id%3A$${__value.raw}"
+        urlDisplayLabel = "Найти в Sentry"
       }
     ]
   })

@@ -37,6 +37,10 @@ export const isTracingEnabled = (env: NodeJS.ProcessEnv = process.env) =>
   Boolean(env.OTEL_EXPORTER_OTLP_ENDPOINT?.trim()) &&
   !parseBoolean(env.OTEL_SDK_DISABLED, false);
 
+/** Sentry (docs/sentry.md): включён только при заданном `SENTRY_DSN`. Пусто = выключен. */
+export const isSentryEnabled = (env: NodeJS.ProcessEnv = process.env) =>
+  Boolean(env.SENTRY_DSN?.trim());
+
 /**
  * Каким прокси доверяем при определении IP клиента (`X-Forwarded-For`).
  * По умолчанию один хоп (nginx на краю); значение `false` отключает trust proxy,

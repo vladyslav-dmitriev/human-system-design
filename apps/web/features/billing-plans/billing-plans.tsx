@@ -43,7 +43,6 @@ const viewedPlans: Plan[] = [
 ];
 
 interface BillingPlansProps {
-  userEmail: string;
   currentPriceId: string | null;
   billingProducts: {
     recurring: BillingProduct[];
@@ -52,7 +51,6 @@ interface BillingPlansProps {
 }
 
 export function BillingPlans({
-  userEmail,
   currentPriceId,
   billingProducts,
 }: BillingPlansProps) {
@@ -81,9 +79,9 @@ export function BillingPlans({
   );
 
   const onClickPlan = (priceId: string) => {
+    // email в адрес не кладём: checkout берёт его из сессии (адреса страниц попадают в Session Replay, docs/sentry.md)
     const params = new URLSearchParams({
       priceId,
-      email: userEmail,
       type: "subscription",
       billingOperation: currentPriceId ? "upgrade" : "purchase",
     });

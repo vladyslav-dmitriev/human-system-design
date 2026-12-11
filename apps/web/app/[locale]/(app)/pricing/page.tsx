@@ -92,7 +92,6 @@ export default async function PricingPage() {
         </div>
 
         <BillingPlans
-          userEmail={userData.email}
           currentPriceId={userBilling.subscription.stripePriceId}
           billingProducts={nextBillingProducts}
         />
@@ -118,7 +117,6 @@ export default async function PricingPage() {
               currency={prioritySupport.currency}
               name={prioritySupport.name}
               amount={prioritySupport.amount ?? 0}
-              userEmail={userData.email}
               isPurchased={userBilling.features.some(
                 (feature) => feature.name === prioritySupport.name,
               )}
@@ -134,7 +132,6 @@ export default async function PricingPage() {
               name={unlimitedStorage.name}
               amount={unlimitedStorage.amount ?? 0}
               description={unlimitedStorageDescription}
-              userEmail={userData.email}
               isPurchased={userBilling.features.some(
                 (feature) => feature.name === unlimitedStorage.name,
               )}
