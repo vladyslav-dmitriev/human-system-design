@@ -6,7 +6,8 @@
  * Остальные OTEL_* (протокол, сэмплер, ресурсные атрибуты, заголовки) @vercel/otel
  * читает из окружения сам.
  *
- * Здесь же подключается Sentry для ошибок сервера (docs/sentry.md).
+ * Здесь же включаются JSON-логи (LOG_FORMAT=json, shared/lib/json-console.ts) и Sentry
+ * для ошибок сервера (docs/sentry.md).
  */
 import * as Sentry from "@sentry/nextjs";
 
@@ -15,6 +16,12 @@ export const onRequestError = Sentry.captureRequestError;
 
 export async function register(): Promise<void> {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
+
+  // JSON-логи с trace_id (LOG_FORMAT=json на проде). До Sentry: его интеграция console оборачивает уже наши методы
+  if (process.env.LOG_FORMAT?.trim().toLowerCase() === "json") {
+    const { installJsonConsole } = await import("./shared/lib/json-console");
+    installJsonConsole();
+  }
 
   // Sentry ловит только ошибки и не трогает OpenTelemetry (см. sentry.server.config.ts).
   // Включается DSN, заданным при сборке: без него конфиг даже не загружается.

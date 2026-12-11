@@ -20,7 +20,8 @@ import { useTranslations } from "next-intl";
 import { PaymentMethod } from "@/shared/types/billing";
 import { API_URL } from "@/api";
 import { ConfirmDialog } from "@/shared/ui/confirm-dialog";
-import { apiErrorKey, getApiErrorCode } from "@/shared/lib/api-error";
+import { useApiErrorMessage } from "@/shared/hooks/use-api-error-message";
+import { getApiError } from "@/shared/lib/api-error";
 
 type PaymentCardsProps = {
   autoRenew: boolean;
@@ -59,6 +60,7 @@ export const PaymentCards = ({
   };
 
   const t = useTranslations();
+  const apiErrorMessage = useApiErrorMessage();
 
   const handleDeleteCard = async (id: string) => {
     setDeletingId(id);
@@ -75,9 +77,9 @@ export const PaymentCards = ({
         setCards((prev) => prev.filter((card) => card.id !== id));
         toast.success(t("payment_methods_deleted"));
       } else {
-        const code = await getApiErrorCode(res);
+        const apiError = await getApiError(res);
         toast.error(t("payment_methods_delete_failed"), {
-          description: t(apiErrorKey(code)),
+          description: apiErrorMessage(apiError),
         });
       }
     } catch (error) {

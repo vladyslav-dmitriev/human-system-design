@@ -69,6 +69,8 @@ config:
     OTEL_TRACES_SAMPLER: parentbased_traceidratio
     OTEL_TRACES_SAMPLER_ARG: "1.0"
     OTEL_RESOURCE_ATTRIBUTES: deployment.environment=prod
+    # JSON-логи сервера Next с trace_id (apps/web/shared/lib/json-console.ts); без переменной логи текстовые
+    LOG_FORMAT: json
 
 ingress:
   className: traefik
@@ -79,6 +81,10 @@ ingress:
     enabled: true
     secretName: app-tls
     clusterIssuer: letsencrypt-prod # TODO: имя ClusterIssuer из infra/k8s/clusterissuer.yaml (фаза 4)
+  headers:
+    # Отчёты о нарушениях CSP в Sentry (проект hsd-web, security-эндпоинт). Ключ публичный, тот же, что в DSN
+    # из бандла web (NEXT_PUBLIC_SENTRY_DSN). Отчёты видны в Sentry в Issues как «CSP».
+    cspReportUri: "https://o4512582611304448.ingest.de.sentry.io/api/4512582626836560/security/?sentry_key=92a7a5de19ccaa40a1987604e7805db3&sentry_environment=production"
 
 networkPolicy:
   ingressControllerNamespace: kube-system # Traefik во встроенном k3s

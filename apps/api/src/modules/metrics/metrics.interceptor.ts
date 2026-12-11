@@ -6,13 +6,27 @@ import {
   HttpException,
   Inject,
 } from '@nestjs/common';
+import { trace, TraceFlags } from '@opentelemetry/api';
 import type { Request, Response } from 'express';
+import type { LabelValues } from 'prom-client';
 import { Observable, throwError } from 'rxjs';
 import { catchError, tap } from 'rxjs/operators';
 
 import { MetricsService } from './metrics.service';
 
 const METRICS_ROUTE = '/metrics';
+
+/**
+ * Exemplar для гистограммы: trace_id запроса, только если трейс записывается (sampled).
+ * Тип со строковыми ключами: типы prom-client ждут в exemplar имена меток самой метрики.
+ */
+const traceExemplar = (): LabelValues<string> | undefined => {
+  const spanContext = trace.getActiveSpan()?.spanContext();
+
+  return spanContext && spanContext.traceFlags & TraceFlags.SAMPLED
+    ? { trace_id: spanContext.traceId }
+    : undefined;
+};
 
 @Injectable()
 export class MetricsInterceptor implements NestInterceptor {
@@ -38,7 +52,13 @@ export class MetricsInterceptor implements NestInterceptor {
       return next.handle();
     }
 
-    const endTimer = this.metrics.httpRequestDuration.startTimer();
+    // Два аргумента выбирают перегрузку startTimer, которая принимает exemplar при остановке
+    const endTimer = this.metrics.httpRequestDuration.startTimer(
+      undefined,
+      undefined,
+    );
+    // Берём сразу: здесь мы гарантированно в контексте запроса
+    const exemplar = traceExemplar();
     let recorded = false;
 
     const record = (status: number) => {
@@ -51,7 +71,7 @@ export class MetricsInterceptor implements NestInterceptor {
       const statusLabel = String(status);
 
       this.metrics.httpRequestsTotal.labels(method, route, statusLabel).inc();
-      endTimer({ method, route, status: statusLabel });
+      endTimer({ method, route, status: statusLabel }, exemplar);
     };
 
     return next.handle().pipe(

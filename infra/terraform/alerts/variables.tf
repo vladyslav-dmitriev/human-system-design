@@ -22,7 +22,7 @@ variable "cluster" {
 }
 
 variable "cloud_read_token" {
-  description = "Токен Grafana Cloud со скоупами logs:read и traces:read для собственных источников Loki и Tempo (datasources.tf). Не коммитим: TF_VAR_cloud_read_token в окружении терминала."
+  description = "Токен Grafana Cloud со скоупами metrics:read, logs:read и traces:read для собственных источников Prometheus, Loki и Tempo (datasources.tf). Не коммитим: TF_VAR_cloud_read_token в окружении терминала."
   type        = string
   sensitive   = true
 }

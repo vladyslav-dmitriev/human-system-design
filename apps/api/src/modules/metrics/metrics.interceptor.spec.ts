@@ -3,6 +3,7 @@ import {
   ExecutionContext,
   NotFoundException,
 } from '@nestjs/common';
+import { context, ROOT_CONTEXT, trace } from '@opentelemetry/api';
 import { lastValueFrom, of, throwError } from 'rxjs';
 
 import { MetricsInterceptor } from './metrics.interceptor';
@@ -104,5 +105,47 @@ describe('MetricsInterceptor', () => {
     await lastValueFrom(interceptor.intercept(rpc, handler(of(1))));
 
     expect(await counter()).toEqual([]);
+  });
+
+  describe('exemplars', () => {
+    const traceId = '4bf92f3577b34da6a3ce929d0e0e4736';
+    const withSpan = (traceFlags: number) =>
+      jest.spyOn(context, 'active').mockReturnValue(
+        trace.setSpanContext(ROOT_CONTEXT, {
+          traceId,
+          spanId: '00f067aa0ba902b7',
+          traceFlags,
+        }),
+      );
+
+    afterEach(() => jest.restoreAllMocks());
+
+    const scrape = async () => {
+      const req = { method: 'GET', route: { path: '/todo' } };
+      await lastValueFrom(interceptor.intercept(ctx(req), handler(of(1))));
+      jest.restoreAllMocks();
+
+      return metrics.register.metrics();
+    };
+
+    it('attaches the trace_id of a sampled request to the latency bucket', async () => {
+      withSpan(1);
+
+      expect(await scrape()).toMatch(
+        new RegExp(
+          `http_request_duration_seconds_bucket\\{[^}]*\\} 1 # \\{trace_id="${traceId}"\\}`,
+        ),
+      );
+    });
+
+    it('adds no exemplar for a trace that is not sampled', async () => {
+      withSpan(0);
+
+      expect(await scrape()).not.toContain('trace_id');
+    });
+
+    it('adds no exemplar without tracing', async () => {
+      expect(await scrape()).not.toContain('trace_id');
+    });
   });
 });

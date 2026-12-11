@@ -46,6 +46,42 @@ destinations:
       enabled: false
     traces:
       enabled: true
+    # Tail-сэмплинг: приложения шлют 100% трейсов (OTEL_TRACES_SAMPLER_ARG=1.0), решение принимает отдельный Alloy
+    # (StatefulSet monitoring-grafana-cloud-traces-sampler), когда трейс собран целиком. Оставляем трейс, если сработало
+    # любое правило: в нём есть ошибка, он дольше 1 с или попал в 25% остальных. Так ошибки и медленные запросы не теряются,
+    # а объём (лимит Free 50 ГБ трейсов в месяц, алерт GrafanaCloudTracesNearLimit) падает примерно вчетверо.
+    # Подкрутить долю: sampling_percentage; выключить: enabled: false (трейсы снова идут 100%).
+    processors:
+      tailSampling:
+        enabled: true
+        # Решение через 15 с после первого спана: задачи BullMQ с ретраями приходят позже,
+        # их спаны следуют уже принятому решению из кэша (decisionCache)
+        decisionWait: 15s
+        decisionCache:
+          sampledCacheSize: 20000
+          nonSampledCacheSize: 20000
+        policies:
+          - name: errors
+            type: status_code
+            status_codes: [ERROR]
+          - name: slow
+            type: latency
+            threshold_ms: 1000
+          - name: baseline
+            type: probabilistic
+            sampling_percentage: 25
+        # Один под: трейсы одного сервера, а лимиты ниже пресета small, как у alloy-receiver (сервер на 4 GB)
+        collector:
+          controller:
+            type: statefulset
+            replicas: 1
+          alloy:
+            resources:
+              requests:
+                cpu: 50m
+                memory: 96Mi
+              limits:
+                memory: 256Mi
     auth:
       type: basic
       usernameKey: tempo-username

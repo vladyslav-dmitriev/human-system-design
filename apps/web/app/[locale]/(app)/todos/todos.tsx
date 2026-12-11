@@ -7,7 +7,8 @@ import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 
 import { API_URL } from "@/api";
-import { apiErrorKey, getApiErrorCode } from "@/shared/lib/api-error";
+import { useApiErrorMessage } from "@/shared/hooks/use-api-error-message";
+import { getApiError } from "@/shared/lib/api-error";
 import { ConfirmDialog } from "@/shared/ui/confirm-dialog";
 import { TodosList } from "./todos-list";
 import type { Todo } from "./types";
@@ -16,6 +17,7 @@ import { CreateTodoForm } from "./create-todo-form";
 
 export const Todos = () => {
   const t = useTranslations();
+  const apiErrorMessage = useApiErrorMessage();
   const { data: session } = useSession();
   const isAdmin = session?.user?.role === "ADMIN";
 
@@ -30,10 +32,10 @@ export const Todos = () => {
 
   const notifyError = useCallback(
     async (response: Response, fallbackKey: string) => {
-      const code = await getApiErrorCode(response);
-      toast.error(t(fallbackKey), { description: t(apiErrorKey(code)) });
+      const apiError = await getApiError(response);
+      toast.error(t(fallbackKey), { description: apiErrorMessage(apiError) });
     },
-    [t],
+    [t, apiErrorMessage],
   );
 
   const fetchTodos = useCallback(async () => {

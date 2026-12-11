@@ -18,7 +18,8 @@ import { cn } from "@/shared/lib/utils";
 import type { PaymentIntentResult } from "@stripe/stripe-js";
 import { API_URL } from "@/api";
 import { apiFetch } from "@/shared/lib/api-client";
-import { apiErrorKey, getApiErrorCode } from "@/shared/lib/api-error";
+import { useApiErrorMessage } from "@/shared/hooks/use-api-error-message";
+import { getApiError } from "@/shared/lib/api-error";
 import type {
   CheckoutPaymentData,
   CheckoutRequest,
@@ -40,6 +41,7 @@ export function CheckoutFormContent({
   request,
 }: CheckoutFormContentProps) {
   const t = useTranslations();
+  const apiErrorMessage = useApiErrorMessage();
   const locale = useLocale();
   const [email, setEmail] = useState(userEmail || "");
   const [loading, setLoading] = useState(false);
@@ -99,7 +101,7 @@ export function CheckoutFormContent({
     });
 
     if (!response.ok) {
-      setErrorMessage(t(apiErrorKey(await getApiErrorCode(response))));
+      setErrorMessage(apiErrorMessage(await getApiError(response)));
       return null;
     }
 

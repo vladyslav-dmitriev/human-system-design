@@ -1,6 +1,6 @@
 # Трейсы и JSON-логи с traceId (OpenTelemetry → Alloy → Grafana Cloud)
 
-Статус (2026-12-11): план выполнен, всё работает в проде. Трейсы и JSON-логи включены для api и web, настроены связки лог ↔ трейс, 31 алерт в Grafana (почта и Telegram для `critical`), 6 дашбордов в Terraform (Service Health, Server & Kubernetes, API Logs & Traces, Dependencies, Business, Grafana Cloud usage), контроль лимитов Free, runbooks на каждый алерт. Открытые пункты собраны в разделе «Что осталось сделать»: применить два новых дашборда (Service Health, Server & Kubernetes), SLO после накопления данных, Sentry по решению владельца, учебный сбой для проверки доставки алертов.
+Статус (2026-12-11): план выполнен, всё работает в проде. Трейсы и JSON-логи включены для api и web, настроены связки лог ↔ трейс, 31 алерт в Grafana (почта и Telegram для `critical`), 6 дашбордов в Terraform (Service Health, Server & Kubernetes, API Logs & Traces, Dependencies, Business, Grafana Cloud usage), контроль лимитов Free, runbooks на каждый алерт. Открытые пункты собраны в разделе «Что осталось сделать»: применить два новых дашборда (Service Health, Server & Kubernetes), SLO после накопления данных, Sentry по решению владельца, учебный сбой для проверки доставки алертов. Пункты бывшего блока «Вне объёма» (очереди, JSON-логи web, сэмплинг, Faro, Traefik, exemplars, traceId в ошибках) сделаны в PR 120, 121, 123–127, их ручные шаги в разделе «Расширения».
 
 ## Цель
 
@@ -13,17 +13,18 @@
 - Трейсы: OTLP/HTTP (4318) от api и web на Alloy `alloy-receiver` (namespace `monitoring`), оттуда OTLP/gRPC в Grafana Cloud Traces (Tempo).
 - API на CommonJS, поэтому ESM-loader для OTel не нужен: `src/tracing.ts` импортируется первой строкой `src/main.ts`. Инструментации подключаем явным списком (http, express, nestjs-core, pg, ioredis, undici, amqplib, pino), а не `auto-instrumentations-node` целиком: лимит памяти пода был 384 Mi (теперь 512 Mi).
 - Prisma идёт через `@prisma/adapter-pg`, SQL-спаны даёт инструментация `pg`. Параметры SQL в спаны не пишем.
-- Оговорка про охват: сквозной трейс получится для цепочки SSR (Next.js) → API → БД. Запросы, которые браузер шлёт в API напрямую через ingress, начинают трейс на API (браузерного трейсинга нет).
+- Оговорка про охват: сквозной трейс получится для цепочки SSR (Next.js) → API → БД. Запросы, которые браузер шлёт в API напрямую через ingress, начинают трейс в Traefik (PR 126). Трейсинг из браузера не включаем: Faro собирает только Web Vitals.
+- Расширения (PR 120, 121, 123–127): задачи BullMQ в трейсе запроса, JSON-логи web с `trace_id`, корневой спан Traefik, tail-сэмплинг в Alloy, exemplars на гистограмме задержки, `traceId` в теле ошибок API, Faro для Web Vitals. Подробности в разделе «Расширения».
 
 ## Поток данных
 
 ```
-Browser ─▶ Traefik ─▶ web (Next SSR, @vercel/otel) ─traceparent─▶ api (NestJS, OTel SDK)
-                          │ OTLP/HTTP :4318                          │ OTLP/HTTP :4318, pino JSON в stdout
-                          ▼                                          ▼
-              Alloy alloy-receiver (ns monitoring) ─ OTLP/gRPC ─▶ Grafana Cloud Traces (Tempo)
-stdout подов ─▶ Alloy alloy-logs (уже есть) ─▶ Grafana Cloud Logs (Loki)
-Grafana: derived field в Loki (trace_id) ─▶ Tempo; «trace to logs» в Tempo ─▶ Loki
+Browser ─▶ Traefik ─▶ web (Next SSR, @vercel/otel) ─traceparent─▶ api (NestJS, OTel SDK) ─job─▶ BullMQ worker
+   │ Faro: Web Vitals            │ OTLP/HTTP :4318 (Traefik, web, api)                        │ pino JSON в stdout (api и web)
+   ▼                             ▼
+Grafana Cloud        Alloy alloy-receiver ─▶ Alloy traces-sampler (tail) ─ OTLP/gRPC ─▶ Grafana Cloud Traces (Tempo)
+(Frontend Obs.)      stdout подов ─▶ Alloy alloy-logs ─▶ Grafana Cloud Logs (Loki)
+Grafana: derived field в Loki (trace_id) ─▶ Tempo; «trace to logs» в Tempo ─▶ Loki; exemplar trace_id в hsd-metrics ─▶ Tempo
 ```
 
 ## Конфигурация (контракт)
@@ -39,6 +40,8 @@ Grafana: derived field в Loki (trace_id) ─▶ Tempo; «trace to logs» в Tem
 | `OTEL_TRACES_SAMPLER_ARG`     | `"1.0"` (при малом трафике 100%, позже снижаем)                      | api, web |
 | `OTEL_RESOURCE_ATTRIBUTES`    | `deployment.environment=prod`                                        | api, web |
 | `LOG_LEVEL`                   | `info`                                                               | api      |
+| `LOG_FORMAT`                  | `json` (JSON-логи сервера Next, без переменной логи текстовые)       | web      |
+| `NEXT_PUBLIC_FARO_URL`        | адрес коллектора Faro (GitHub Variables, вшивается при сборке)       | web      |
 
 Пустой `OTEL_EXPORTER_OTLP_ENDPOINT` или `OTEL_SDK_DISABLED=true` полностью выключает трейсинг; приложение стартует как раньше.
 
@@ -78,7 +81,7 @@ Alloy (`infra/helm/monitoring/values.yaml`): коллектор `alloy-receiver`
 2. Учебный сбой для проверки доставки: убить под api, убедиться, что письмо и Telegram пришли и что после восстановления пришло «resolved» (раздел «Доставка и качество алертов»).
 3. SLO по доступности и задержке, когда накопится 2–4 недели данных (раздел «SLO»).
 4. Sentry: web в проде; api, связка с Grafana по `trace_id`, туннель и Replay готовы в коде, нужны DSN проекта `hsd-api` и `terraform apply` (раздел «Ошибки приложения», [docs/sentry.md](sentry.md)).
-5. Пункты из блока «Вне объёма» берём по мере необходимости: сейчас ничего из них не требуется.
+5. После мержа PR 120, 121, 123–127: ручные шаги из раздела «Расширения» (скоуп `metrics:read` и `terraform apply` для exemplars, приложение Faro и `NEXT_PUBLIC_FARO_URL`, проверка пода сэмплера).
 
 ## Ручные шаги (токены вводит человек)
 
@@ -88,7 +91,7 @@ Alloy (`infra/helm/monitoring/values.yaml`): коллектор `alloy-receiver`
 2. Access policy: добавить токену скоуп `traces:write` (или выпустить новый).
 3. `infra/scripts/seal-secrets.sh --grafana --force` в своём терминале (вводятся три ID и токен), закоммитить обновлённый `infra/k8s/monitoring/grafana-cloud.yaml`.
 4. По желанию `terraform apply` в `infra/terraform/alerts` (дашборд «API Logs & Traces»).
-5. Связки лог ↔ трейс: `infra/terraform/alerts/datasources.tf` создаёт свои источники `hsd-logs` (derived field `trace_id` → Tempo) и `hsd-traces` (trace to logs → Loki), потому что встроенные `grafanacloud-logs` и `grafanacloud-traces` provisioned и в интерфейсе не редактируются (проверено 2026-12-10). Перед `terraform apply` создать токен чтения (Cloud access policy со скоупами `logs:read` и `traces:read`) и передать его как `TF_VAR_cloud_read_token`; дашборд `api-logs-traces` переключён на `hsd-logs` и `hsd-traces`.
+5. Связки лог ↔ трейс: `infra/terraform/alerts/datasources.tf` создаёт свои источники `hsd-logs` (derived field `trace_id` → Tempo) и `hsd-traces` (trace to logs → Loki), потому что встроенные `grafanacloud-logs` и `grafanacloud-traces` provisioned и в интерфейсе не редактируются (проверено 2026-12-10). Перед `terraform apply` создать токен чтения (Cloud access policy со скоупами `metrics:read`, `logs:read` и `traces:read`; `metrics:read` нужен источнику `hsd-metrics` с exemplars) и передать его как `TF_VAR_cloud_read_token`; дашборд `api-logs-traces` переключён на `hsd-logs` и `hsd-traces`.
 
 ## Критерии приёмки
 
@@ -103,7 +106,7 @@ Alloy (`infra/helm/monitoring/values.yaml`): коллектор `alloy-receiver`
 ## Риски
 
 - Память сервера: 8 ГБ (`cpx32`) на всё приложение, зависимости и мониторинг; приёмник и SDK добавляют нагрузку. Меры: лимит приёмника 256 Mi, явный список инструментаций, лимит api и web 512 Mi, алерты `PodMemoryNearLimit` и `NodeMemoryHigh`.
-- Лимиты Free: трейсы 50 ГБ в месяц, хранение 14 дней; при росте трафика снижаем `OTEL_TRACES_SAMPLER_ARG`.
+- Лимиты Free: трейсы 50 ГБ в месяц, хранение 14 дней. Объём режет tail-сэмплинг в Alloy (`sampling_percentage` в `infra/helm/monitoring/values.yaml`), `OTEL_TRACES_SAMPLER_ARG` остаётся 1.0.
 - PII в логах и спанах: redact заголовков, без тел и параметров SQL, route вместо URL.
 - Кардинальность: `trace_id` остаётся полем в JSON-строке, не лейблом Loki.
 - Формат уровня в запросах дашборда: запросы в `api-logs-traces.json` рассчитаны на числовой `level` pino (50 = error, 40 = warn). Если логгер настроят на текстовые уровни, поправить запросы.
@@ -218,9 +221,35 @@ Gauge'и очередей считаются в момент скрейпа `/me
 
 Решено (2026-12-11): Sentry для ошибок браузера, сервера web и 5xx api, регион EU, без трейсов Sentry. Серверные события несут `trace_id` из OpenTelemetry и ссылки на трейс и логи в Grafana, в логах Loki есть ссылка «Найти в Sentry». Браузер шлёт через туннель на свой домен, Session Replay только при ошибке и с маскированием. Дополняет Grafana, не заменяет её. Ручные шаги и проверка в [docs/sentry.md](sentry.md).
 
-## Вне объёма (по необходимости)
+## Расширения (бывший блок «Вне объёма», PR 120, 121, 123–127)
 
-BullMQ-спаны и контекст через очереди; логи web в JSON; тюнинг сэмплинга трейсов после недели работы; браузерный RUM (Grafana Faro); трейсинг Traefik; алерты по логам и spanmetrics; exemplars метрик; tail-based сэмплинг; локальный стек в docker-compose; `traceId` в теле ошибок API (меняет контракт web↔api).
+Решения приняты 2026-12-11: tail-сэмплинг в Alloy вместо снижения головного сэмплера, Faro только для Web Vitals реальных пользователей (ошибки JS остаются в Sentry, трейс начинается в Traefik), `traceId` в теле ошибки с показом пользователю на 5xx, по PR на пункт.
+
+| Пункт                                 | PR  | Где                                                                    | После мержа                                                                   |
+| ------------------------------------- | --- | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Спаны BullMQ и контекст через очереди | 120 | `apps/api/src/utils/queue-telemetry.ts`                                | ничего: включается вместе с трейсингом                                        |
+| `traceId` в теле ошибок API           | 121 | фильтр `AllExceptionsFilter`, web: `getApiError`, `useApiErrorMessage` | проверить код ошибки в тосте на 5xx                                           |
+| Exemplars метрик                      | 123 | api: `/metrics` в OpenMetrics; Terraform: источник `hsd-metrics`       | скоуп `metrics:read` токену чтения, `terraform apply`                         |
+| JSON-логи web                         | 124 | `apps/web/shared/lib/json-console.ts`, `LOG_FORMAT: json`              | ничего: деплой web                                                            |
+| Тюнинг и tail-based сэмплинг          | 125 | `infra/helm/monitoring/values.yaml`                                    | под `monitoring-grafana-cloud-traces-sampler` Ready, объём трейсов падает     |
+| Трейсинг Traefik                      | 126 | `infra/k8s/traefik/helmchartconfig.yaml`                               | в трейсе страницы корень `hsd-traefik`                                        |
+| Faro (Web Vitals)                     | 127 | `apps/web/shared/lib/faro.ts`                                          | создать приложение Frontend Observability, `NEXT_PUBLIC_FARO_URL` в Variables |
+
+**Очереди.** Адаптер интерфейса `telemetry` BullMQ 5 поверх `@opentelemetry/api`: задача несёт `traceparent`, поэтому `add <queue>.<job>` → `process <queue>` → спаны Postgres и Redis внутри обработчика лежат в трейсе запроса. Служебные операции воркера (опрос `getNextJob`, проверка зависших задач) трейсятся только внутри существующего трейса, иначе каждые несколько секунд появлялся бы пустой трейс. Упавшая задача помечает спан ошибкой.
+
+**`traceId` в ошибках.** Тело ошибки API: `{ statusCode, message, error, code, traceId? }`, поле есть только при включённом трейсинге. web показывает его только у 5xx («Код ошибки: …») и пишет breadcrumb в Sentry. По коду из обращения пользователя трейс ищется в Tempo, логи по нему в Loki.
+
+**Exemplars.** `/metrics` api отдаётся в формате OpenMetrics, у бакетов `http_request_duration_seconds` есть exemplar `trace_id` (только у записанных трейсов). Из-за требований OpenMetrics `redis_cache_hits_misses` переименован в `redis_cache_hits_misses_total`. Встроенный `grafanacloud-prom` не редактируется, поэтому панели задержки дашборда Service Health ходят в свой источник `hsd-metrics` (exemplar `trace_id` → `hsd-traces`).
+
+**JSON-логи web.** При `LOG_FORMAT=json` `instrumentation.ts` заменяет `console.*` на одну JSON-строку в формате pino (`level`, `time`, `msg`, `trace_id`, `span_id`, `trace_flags`), стек ошибки остаётся в `msg` одной строкой. Несколько строк старта сервера печатаются до `register()` и остаются текстом. Алерт `WebSsrErrorLogs` не менялся: его регулярка срабатывает и на JSON-строку.
+
+**Сэмплинг.** Приложения и Traefik пишут 100%, решение принимает отдельный Alloy-сэмплер после сборки трейса (ожидание 15 с, кэш решений для поздних спанов). Сохраняется трейс с ошибкой, дольше 1 с или из 25% остальных. Долю менять `sampling_percentage`, выключить `processors.tailSampling.enabled: false`. Exemplar или `traceId` ошибки 4xx могут указывать на отброшенный трейс; ошибки и медленные запросы сохраняются всегда.
+
+**Traefik.** OTLP/HTTP на `alloy-receiver`, `serviceName: hsd-traefik`, `sampleRate: 1.0`. Traefik стал корнем трейса: видно время на краю до спанов web и api. Query-параметры маскируются, заголовки не пишем.
+
+**Faro.** Нужен для Web Vitals реальных пользователей (LCP, INP, CLS, FCP, TTFB по страницам в Grafana Cloud → Frontend Observability). Включается `NEXT_PUBLIC_FARO_URL` при сборке, модуль грузится отдельным чанком. Собираем только Web Vitals и сессию (во вкладке, без cookie); ошибки JS и консоль остаются в Sentry, трейсинг из браузера не включаем. Перед отправкой из всех URL вырезаются query и hash. Если понадобится трейс от браузера, добавляется `@grafana/faro-web-tracing` с `traceparent` только на origin API.
+
+Остаются вне объёма: spanmetrics (метрики из спанов; HTTP-метрики уже есть в prom-client) и локальный стек в docker-compose.
 
 ## Проверка
 

@@ -18,6 +18,7 @@
   "upgrade": "Upgrade",
   "upgrade_for": "Upgrade for {price}",
   "prices": "Prices",
+  "errorReference": "Error code: {id}",
   "errors": {
     "AUTH_INVALID_CREDENTIALS": "Invalid email or password",
     "AUTH_EMAIL_TAKEN": "An account with this email already exists",

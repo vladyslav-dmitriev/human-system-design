@@ -75,7 +75,7 @@ AWS (EKS, S3) не используем: для текущей цели дост
 ### Фаза 0. Порядок в compose (devops) - реализовано
 
 - Многоэтапный `Dockerfile`: стадии `dev` (для compose, `build.target: dev`), `api` и `web` (prod).
-- pgadmin и label-backup вынести в профиль `tools` (`docker compose --profile tools up`).
+- pgadmin и db-backup (pg_dump, раньше label-backup с docker.sock) вынести в профиль `tools` (`docker compose --profile tools up`).
 - Поведение compose для разработки не меняется.
 
 ### Фаза 1. Образы (devops + frontend) - реализовано

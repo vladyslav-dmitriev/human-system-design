@@ -20,3 +20,17 @@ spec:
               to: websecure
               scheme: https
               permanent: true
+    # Трейсы входящих запросов (OTLP/HTTP на Alloy alloy-receiver, как у api и web; docs/observability.md).
+    # Traefik становится корнем трейса: время на краю (TLS, роутинг, ожидание бэкенда) видно до спанов web и api,
+    # а traceparent уходит дальше в web/api. Пишем все запросы, долю отбирает tail-сэмплинг в Alloy.
+    # Query-параметры Traefik по умолчанию маскирует; заголовки не пишем.
+    tracing:
+      serviceName: hsd-traefik
+      sampleRate: 1.0
+      resourceAttributes:
+        deployment.environment: prod
+      otlp:
+        enabled: true
+        http:
+          enabled: true
+          endpoint: http://monitoring-alloy-receiver.monitoring.svc.cluster.local:4318/v1/traces

@@ -73,7 +73,7 @@ expect_header "X-Content-Type-Options: nosniff" '^x-content-type-options: *nosni
 expect_header "Referrer-Policy" '^referrer-policy:' "$BASE/en"
 expect_header "Permissions-Policy" '^permissions-policy:' "$BASE/en"
 expect_header "CSP frame-ancestors" "^content-security-policy:.*frame-ancestors 'none'" "$BASE/en"
-expect_header "CSP-Report-Only" '^content-security-policy-report-only:' "$BASE/en"
+expect_header "CSP web (боевая)" "^content-security-policy:.*default-src 'self'" "$BASE/en"
 expect_header "Strict-Transport-Security" '^strict-transport-security:.*max-age=31536000' "$BASE/en"
 
 log "Лимиты тела запроса"

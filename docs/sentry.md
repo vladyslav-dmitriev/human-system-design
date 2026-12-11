@@ -16,22 +16,22 @@ Grafana-стек (метрики, логи, трейсы) отвечает на 
 
 ## Что сделано в коде
 
-| Файл                                                               | Назначение                                                                                                  |
-| ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
-| `apps/web/instrumentation-client.ts`                               | Инициализация в браузере: туннель (`tunnel: true`), Replay                                                  |
-| `apps/web/sentry.server.config.ts`                                 | Инициализация на сервере (из `register()` в `instrumentation.ts`): приём туннеля, `trace_id` из OTel        |
-| `apps/web/instrumentation.ts`                                      | `onRequestError = Sentry.captureRequestError`: ошибки серверных компонентов, route handlers, server actions |
-| `apps/web/shared/lib/sentry.ts`                                    | Общие настройки: политика сбора данных, `scrubEvent`, шум, Replay, `linkOtelTrace`                          |
-| `apps/web/app/[locale]/error.tsx`                                  | Граница ошибки страницы: карточка, кнопки «Повторить» и «На главную», отправка в Sentry                     |
-| `apps/web/app/global-error.tsx`                                    | Ошибка в корневом layout: свой `<html>`, тексты из `@repo/i18n` без провайдера                              |
-| `apps/web/next.config.js`                                          | `withSentryConfig` (из `@sentry/nextjs/config`): release и загрузка sourcemaps                              |
-| `Dockerfile`, `.github/workflows/docker.yml`                       | Build args и BuildKit secret для sourcemaps                                                                 |
-| `nginx/snippets/csp-report-only.inc`, `infra/helm/app/values.yaml` | `worker-src 'self' blob:` для воркера сжатия Replay; хост Sentry в `connect-src` не нужен (туннель)         |
-| `apps/api/src/sentry.ts`, `apps/api/src/sentry.event.ts`           | Sentry в api: инициализация, `captureServerError`, чистка события, `linkOtelTrace`                          |
-| `apps/api/src/common/filters/all-exceptions.filter.ts`             | 5xx уходят в Sentry (4xx нет)                                                                               |
-| `infra/helm/app/values-prod.yaml`                                  | `SENTRY_DSN`, `SENTRY_ENVIRONMENT` для api; `GRAFANA_URL` для api и web                                     |
-| `Dockerfile` (этап `prod`)                                         | `SENTRY_RELEASE=sha-<коммит>` в образе api                                                                  |
-| `infra/terraform/alerts/datasources.tf`                            | Ссылка «Найти в Sentry» у `trace_id` в логах Loki                                                           |
+| Файл                                                     | Назначение                                                                                                                                                   |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `apps/web/instrumentation-client.ts`                     | Инициализация в браузере: туннель (`tunnel: true`), Replay                                                                                                   |
+| `apps/web/sentry.server.config.ts`                       | Инициализация на сервере (из `register()` в `instrumentation.ts`): приём туннеля, `trace_id` из OTel                                                         |
+| `apps/web/instrumentation.ts`                            | `onRequestError = Sentry.captureRequestError`: ошибки серверных компонентов, route handlers, server actions                                                  |
+| `apps/web/shared/lib/sentry.ts`                          | Общие настройки: политика сбора данных, `scrubEvent`, шум, Replay, `linkOtelTrace`                                                                           |
+| `apps/web/app/[locale]/error.tsx`                        | Граница ошибки страницы: карточка, кнопки «Повторить» и «На главную», отправка в Sentry                                                                      |
+| `apps/web/app/global-error.tsx`                          | Ошибка в корневом layout: свой `<html>`, тексты из `@repo/i18n` без провайдера                                                                               |
+| `apps/web/next.config.js`                                | `withSentryConfig` (из `@sentry/nextjs/config`): release и загрузка sourcemaps                                                                               |
+| `Dockerfile`, `.github/workflows/docker.yml`             | Build args и BuildKit secret для sourcemaps                                                                                                                  |
+| `nginx/snippets/csp.inc`, `infra/helm/app/values*.yaml`  | `worker-src 'self' blob:` для воркера сжатия Replay; хост Sentry в `connect-src` не нужен (туннель); в проде `report-uri` CSP на security-эндпоинт `hsd-web` |
+| `apps/api/src/sentry.ts`, `apps/api/src/sentry.event.ts` | Sentry в api: инициализация, `captureServerError`, чистка события, `linkOtelTrace`                                                                           |
+| `apps/api/src/common/filters/all-exceptions.filter.ts`   | 5xx уходят в Sentry (4xx нет)                                                                                                                                |
+| `infra/helm/app/values-prod.yaml`                        | `SENTRY_DSN`, `SENTRY_ENVIRONMENT` для api; `GRAFANA_URL` для api и web                                                                                      |
+| `Dockerfile` (этап `prod`)                               | `SENTRY_RELEASE=sha-<коммит>` в образе api                                                                                                                   |
+| `infra/terraform/alerts/datasources.tf`                  | Ссылка «Найти в Sentry» у `trace_id` в логах Loki                                                                                                            |
 
 Тексты ошибок: `errorPage` в `packages/i18n/src/messages/{en,uk}/common.json`.
 
@@ -77,7 +77,7 @@ Grafana-стек (метрики, логи, трейсы) отвечает на 
 - Маскируется весь текст (`maskAllText`) и все поля ввода (`maskAllInputs`), медиа не пишутся (`blockAllMedia`), тела и заголовки запросов не пишутся (`networkDetailAllowUrls: []`). Формы Stripe живут в чужих iframe и в запись не попадают.
 - Query и hash вырезаются из адресов навигации (включая предыдущую страницу), сетевых запросов и хлебных крошек (`beforeAddRecordingEvent`) и из списка страниц записи (интеграция `ScrubReplayUrls`: событие replay не проходит через `beforeSend`).
 - Остаточный риск: служебное событие rrweb `Meta` хранит полный `href` страницы, SDK менять его не даёт. Событие пишется при старте записи и на каждом полном снимке (раз в минуту в режиме буфера), то есть содержит адрес страницы, открытой в этот момент. Секрет в URL есть только у `/verify-email?token=...`: токен проверяется сервером ещё при рендере страницы, до загрузки JS, и даёт только повторно подтвердить ту же почту. Email пользователя раньше передавался в `/checkout?...&email=...`; теперь checkout берёт его из сессии, кнопки оплаты кладут в адрес только `priceId`, `type`, `billingOperation`. Не класть персональные данные и токены в query новых страниц. Проверено локально: остальное (текст, ввод, адреса навигации и запросов, список страниц) приходит без секретов.
-- Сжатие записи идёт в web worker из `blob:`, отсюда `worker-src 'self' blob:` в CSP. При переводе CSP в enforce лучше раздавать воркер со своего домена (`workerUrl` в `replayIntegration`) и оставить `worker-src 'self'`.
+- Сжатие записи идёт в web worker из `blob:`, отсюда `worker-src 'self' blob:` в CSP. CSP web теперь в боевом режиме (PR 122); чтобы убрать `blob:`, можно раздавать воркер со своего домена (`workerUrl` в `replayIntegration`) и оставить `worker-src 'self'`.
 - Прибавка к бандлу браузера: интеграция Replay, около 50 КБ gzip.
 
 ## Ручные шаги (человек)
@@ -115,10 +115,10 @@ Grafana-стек (метрики, логи, трейсы) отвечает на 
 
 - Прод: DSN в бандле, тестовая ошибка с боевого сайта дошла в проект `hsd-web` (организация `demoproject-co`, EU) с релизом `sha-<коммит>`, окружением `production`, без cookie, заголовков и query.
 - Sourcemaps: первая сборка прошла без секрета `SENTRY_AUTH_TOKEN`, поэтому стеки были минифицированными. Секрет добавлен позже, проверять надо на ошибке из сборки после этого.
+- CSP: полная политика web в боевом режиме, нарушения приходят в `hsd-web` как события типа CSP (`report-uri` в `ingress.headers.cspReportUri`, `infra/helm/app/values-prod.yaml`). Отчёт `frame-ancestors` от `https://www.google.com/` из iframe reCAPTCHA это политика самого Google, сюда он не попадает.
 
 ## Не сделано (осознанно)
 
 - Ошибки фоновых задач api (BullMQ, RabbitMQ) в Sentry: пока только в логах Loki.
 - Sourcemaps для api: стек по `dist/*.js` читается и так.
 - Связка ошибок браузера с трейсом SSR: в браузере нет OpenTelemetry (RUM через Grafana Faro вне объёма).
-- Перевод CSP из Report-Only в enforce (отдельная задача из `FIX.md`): хост Sentry уже добавлен в `connect-src`.
