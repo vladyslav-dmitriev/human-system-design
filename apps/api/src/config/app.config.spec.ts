@@ -1,4 +1,21 @@
-import { IGNORED_TELEMETRY_PATH, isTracingEnabled } from './app.config';
+import {
+  IGNORED_TELEMETRY_PATH,
+  isSentryEnabled,
+  isTracingEnabled,
+} from './app.config';
+
+describe('isSentryEnabled', () => {
+  it('is off without SENTRY_DSN or with a blank one', () => {
+    expect(isSentryEnabled({})).toBe(false);
+    expect(isSentryEnabled({ SENTRY_DSN: '  ' })).toBe(false);
+  });
+
+  it('is on when SENTRY_DSN is set', () => {
+    expect(
+      isSentryEnabled({ SENTRY_DSN: 'https://key@o1.ingest.de.sentry.io/2' }),
+    ).toBe(true);
+  });
+});
 
 describe('isTracingEnabled', () => {
   it('is off without OTEL_EXPORTER_OTLP_ENDPOINT', () => {

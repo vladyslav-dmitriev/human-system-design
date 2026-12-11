@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 
+import { captureServerError } from '../../sentry';
 import { ErrorCode } from '../errors';
 
 export type ApiErrorBody = {
@@ -79,6 +80,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
           ? exception.stack
           : JSON.stringify(exception),
       );
+      captureServerError(exception);
     }
 
     if (response.headersSent) {

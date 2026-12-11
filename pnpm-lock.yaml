@@ -138,6 +138,9 @@ importers:
       '@sendgrid/mail':
         specifier: ^8.1.6
         version: 8.1.6
+      '@sentry/node':
+        specifier: ^11.26.0
+        version: 11.26.0(rollup@4.70.2)(webpack@5.106.2(@swc/core@1.15.40(@swc/helpers@0.5.24)))
       '@types/bcrypt':
         specifier: ^6.0.0
         version: 6.0.0
@@ -11363,7 +11366,7 @@ snapshots:
 
   '@opentelemetry/api-logs@0.223.2':
     dependencies:
-      '@opentelemetry/api': 1.9.1
+      '@opentelemetry/api': 1.10.0
 
   '@opentelemetry/api@1.10.0': {}
 
@@ -12932,6 +12935,17 @@ snapshots:
       '@sentry/replay': 11.26.0
       '@sentry/replay-canvas': 11.26.0
 
+  '@sentry/bundler-plugins@11.26.0(rollup@4.70.2)(webpack@5.106.2(@swc/core@1.15.40(@swc/helpers@0.5.24)))':
+    dependencies:
+      '@sentry/core': 11.26.0
+      glob: 14.0.9
+      magic-string: 0.30.21
+      oxc-parser: 0.152.0
+      sentry: 0.50.0
+    optionalDependencies:
+      rollup: 4.70.2
+      webpack: 5.106.2(@swc/core@1.15.40(@swc/helpers@0.5.24))
+
   '@sentry/bundler-plugins@11.26.0(rollup@4.70.2)(webpack@5.106.2(esbuild@0.28.2)(postcss@8.5.33))':
     dependencies:
       '@sentry/core': 11.26.0
@@ -12945,11 +12959,11 @@ snapshots:
 
   '@sentry/cloudflare@11.26.0(rollup@4.70.2)(vite@8.3.8(@types/node@22.19.19)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.22.4)(yaml@2.9.1))(webpack@5.106.2(esbuild@0.28.2)(postcss@8.5.33))':
     dependencies:
-      '@opentelemetry/api': 1.9.1
+      '@opentelemetry/api': 1.10.0
       '@sentry/bundler-plugins': 11.26.0(rollup@4.70.2)(webpack@5.106.2(esbuild@0.28.2)(postcss@8.5.33))
       '@sentry/conventions': 0.38.0
       '@sentry/core': 11.26.0
-      '@sentry/opentelemetry': 11.26.0(@opentelemetry/api@1.9.1)
+      '@sentry/opentelemetry': 11.26.0(@opentelemetry/api@1.10.0)
       '@sentry/server-utils': 11.26.0
       magic-string: 0.30.21
     optionalDependencies:
@@ -12994,18 +13008,37 @@ snapshots:
       - webpack
       - wrangler
 
-  '@sentry/node@11.26.0(rollup@4.70.2)(webpack@5.106.2(esbuild@0.28.2)(postcss@8.5.33))':
+  '@sentry/node@11.26.0(rollup@4.70.2)(webpack@5.106.2(@swc/core@1.15.40(@swc/helpers@0.5.24)))':
     dependencies:
-      '@opentelemetry/api': 1.9.1
-      '@sentry/bundler-plugins': 11.26.0(rollup@4.70.2)(webpack@5.106.2(esbuild@0.28.2)(postcss@8.5.33))
+      '@opentelemetry/api': 1.10.0
+      '@sentry/bundler-plugins': 11.26.0(rollup@4.70.2)(webpack@5.106.2(@swc/core@1.15.40(@swc/helpers@0.5.24)))
       '@sentry/conventions': 0.38.0
       '@sentry/core': 11.26.0
-      '@sentry/opentelemetry': 11.26.0(@opentelemetry/api@1.9.1)
+      '@sentry/opentelemetry': 11.26.0(@opentelemetry/api@1.10.0)
       '@sentry/server-runtime-injection': 11.26.0
       '@sentry/server-utils': 11.26.0
     transitivePeerDependencies:
       - rollup
       - webpack
+
+  '@sentry/node@11.26.0(rollup@4.70.2)(webpack@5.106.2(esbuild@0.28.2)(postcss@8.5.33))':
+    dependencies:
+      '@opentelemetry/api': 1.10.0
+      '@sentry/bundler-plugins': 11.26.0(rollup@4.70.2)(webpack@5.106.2(esbuild@0.28.2)(postcss@8.5.33))
+      '@sentry/conventions': 0.38.0
+      '@sentry/core': 11.26.0
+      '@sentry/opentelemetry': 11.26.0(@opentelemetry/api@1.10.0)
+      '@sentry/server-runtime-injection': 11.26.0
+      '@sentry/server-utils': 11.26.0
+    transitivePeerDependencies:
+      - rollup
+      - webpack
+
+  '@sentry/opentelemetry@11.26.0(@opentelemetry/api@1.10.0)':
+    dependencies:
+      '@opentelemetry/api': 1.10.0
+      '@sentry/conventions': 0.38.0
+      '@sentry/core': 11.26.0
 
   '@sentry/opentelemetry@11.26.0(@opentelemetry/api@1.9.1)':
     dependencies:
@@ -13038,13 +13071,13 @@ snapshots:
 
   '@sentry/server-utils@11.26.0':
     dependencies:
-      '@opentelemetry/api': 1.9.1
+      '@opentelemetry/api': 1.10.0
       '@sentry/conventions': 0.38.0
       '@sentry/core': 11.26.0
 
   '@sentry/vercel-edge@11.26.0':
     dependencies:
-      '@opentelemetry/api': 1.9.1
+      '@opentelemetry/api': 1.10.0
       '@sentry/core': 11.26.0
       '@sentry/server-utils': 11.26.0
 

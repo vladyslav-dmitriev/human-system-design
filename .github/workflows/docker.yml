@@ -100,7 +100,7 @@ jobs:
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.event.workflow_run.head_sha }}
           # NEXT_PUBLIC_* инлайнятся в бандл web при сборке. Это публичные значения: берём из Variables
-          # репозитория (Settings -> Secrets and variables -> Actions -> Variables), не из secrets. api их игнорирует.
+          # репозитория (Settings -> Secrets and variables -> Actions -> Variables), не из secrets. api из них берёт только SENTRY_RELEASE.
           build-args: |
             NEXT_PUBLIC_API_CLIENT_URL=${{ vars.NEXT_PUBLIC_API_CLIENT_URL }}
             NEXT_PUBLIC_API_SERVER_URL=${{ vars.NEXT_PUBLIC_API_SERVER_URL || 'http://api:3001' }}

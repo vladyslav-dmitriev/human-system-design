@@ -114,6 +114,9 @@ ENV NODE_ENV=production
 WORKDIR /usr/src/app
 COPY --from=prisma-cli /opt/prisma /opt/prisma
 COPY --from=build --chown=node:node /out ./
+# Релиз для Sentry (docs/sentry.md): sha-<коммит> из CI, как у web. Объявлен после COPY, чтобы не сбрасывать их кэш.
+ARG SENTRY_RELEASE
+ENV SENTRY_RELEASE=${SENTRY_RELEASE}
 USER node
 EXPOSE 3001
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \

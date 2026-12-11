@@ -27,6 +27,12 @@ variable "cloud_read_token" {
   sensitive   = true
 }
 
+variable "sentry_org_url" {
+  description = "Адрес организации Sentry (docs/sentry.md): из лога со trace_id открывается поиск проблем по этому трейсу."
+  type        = string
+  default     = "https://demoproject-co.sentry.io"
+}
+
 variable "loki_url" {
   description = "Публичный адрес Loki стека Grafana Cloud."
   type        = string

@@ -67,6 +67,12 @@ export const validationSchema = Joi.object({
     .empty('')
     .optional(),
 
+  // Sentry (docs/sentry.md): пустой SENTRY_DSN выключает его. GRAFANA_URL нужен для ссылок из события на трейс.
+  SENTRY_DSN: Joi.string().uri().empty('').optional(),
+  SENTRY_ENVIRONMENT: Joi.string().empty('').optional(),
+  SENTRY_RELEASE: Joi.string().empty('').optional(),
+  GRAFANA_URL: Joi.string().uri().empty('').optional(),
+
   ENABLE_SWAGGER: Joi.boolean().optional(),
   ENABLE_METRICS: Joi.boolean().optional(),
   TRUST_PROXY: Joi.string().optional(),

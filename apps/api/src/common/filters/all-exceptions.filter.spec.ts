@@ -10,9 +10,27 @@ import {
 
 import { AllExceptionsFilter } from './all-exceptions.filter';
 import { ErrorCode } from '../errors';
+import { captureServerError } from '../../sentry';
+
+jest.mock('../../sentry', () => ({ captureServerError: jest.fn() }));
 
 describe('AllExceptionsFilter', () => {
   const filter = new AllExceptionsFilter();
+
+  beforeEach(() => {
+    jest.mocked(captureServerError).mockClear();
+  });
+
+  it('sends only 5xx errors to Sentry', () => {
+    const error = new Error('db is down');
+
+    run(error);
+    expect(captureServerError).toHaveBeenCalledWith(error);
+
+    run(new NotFoundException());
+    run(new HttpException('Bad gateway', HttpStatus.BAD_GATEWAY));
+    expect(captureServerError).toHaveBeenCalledTimes(2);
+  });
 
   const run = (exception: unknown, headersSent = false) => {
     const json = jest.fn<void, [Record<string, unknown>]>();
