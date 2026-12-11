@@ -3,6 +3,7 @@
  * Без NEXT_PUBLIC_SENTRY_DSN ничего не делает. Подробности: docs/sentry.md.
  */
 import * as Sentry from "@sentry/nextjs";
+import { config as zodConfig } from "zod";
 import {
   SENTRY_DATA_COLLECTION,
   SENTRY_DENY_URLS,
@@ -10,6 +11,10 @@ import {
   SENTRY_IGNORE_ERRORS,
   scrubEvent,
 } from "@/shared/lib/sentry";
+
+// CSP без 'unsafe-eval': Zod 4 при первой проверке пробует `Function("")` для JIT, ловит отказ
+// и работает без JIT, но браузер всё равно шлёт отчёт о нарушении script-src. jitless убирает пробу.
+zodConfig({ jitless: true });
 
 if (SENTRY_DSN) {
   Sentry.init({

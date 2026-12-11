@@ -66,11 +66,11 @@
 - **Нужно:** `tokenVersion` в таблице пользователя (миграция) с кэшем в Redis; отзыв при смене роли.
 - **Кому:** backend.
 
-### P2. CSP только в режиме Report-Only [L5-security]
+### P3. CSP: `'unsafe-inline'` в `script-src` [L5-security]
 
-- **Где:** `nginx/snippets/csp-report-only.inc` и `ingress.headers.cspReportOnly` в `infra/helm/app` (уже продублирован в ingress, но тоже Report-Only); в боевом режиме действует только `frame-ancestors`.
-- **Нужно:** собрать нарушения, перевести в `Content-Security-Policy`; продублировать в ingress.
-- **Кому:** devops, frontend.
+- **Сейчас:** полная CSP web в боевом режиме (2026-12-11): `nginx/snippets/csp.inc` и `ingress.headers.webContentSecurityPolicy` в `infra/helm/app`, без `'unsafe-eval'` в проде, отчёты о нарушениях идут в Sentry (`cspReportUri` в `values-prod.yaml`). `'unsafe-inline'` в `script-src` остаётся ради inline-скриптов гидрации Next.
+- **Нужно:** nonce из `proxy.ts` (заголовок `x-nonce`, Next ставит его на свои скрипты) и `'strict-dynamic'` вместо `'unsafe-inline'`; все страницы с nonce рендерятся динамически, проверить кэш и время ответа.
+- **Кому:** frontend, devops.
 
 ### P2. Playwright не запускается в CI [L0, L5-infra]
 
@@ -95,8 +95,8 @@
 
 ### P3. Гигиена инфраструктуры [L5-infra]
 
-- `label-backup` в compose монтирует `docker.sock`.
-- Доступны мажорные обновления `bullmq` 6, `@nestjs/cli` 12, `@nestjs/testing` 12; 21 moderate в `pnpm audit`.
+- Переход api на NestJS 12 (`@nestjs/core`, `@nestjs/common`, `@nestjs/testing` 12 и т. д.): `@nestjs/testing` 12 требует `@nestjs/core` 12, пакеты Nest 12 частично только ESM (`@nestjs/bullmq` 12), а jest на Node 22 не грузит ESM через `require`. `@nestjs/cli` уже 12 (сборка `nest build` проверена), в нём есть `nest upgrade` для миграции. Предупреждение pnpm про `chokidar@^4` у `@angular-devkit/core` из `@nestjs/schematics` 11 уйдёт вместе с переходом.
+- `pnpm audit` (с dev-зависимостями): 10 moderate и 1 low в `glob` 10/13 и `minimatch` 9/10/11 из jest, ts-jest и `@nestjs/cli`; исправлены только в мажорах `glob` 14 и `minimatch` 11.0.10+, override сломает jest. `pnpm audit --prod` чистый.
 - Один раз падал `AuthController wrong password → 401` в полном прогоне `api test:e2e` (повторы проходят): похоже на тайминг bcrypt под нагрузкой.
 - **Кому:** devops, backend, qa.
 

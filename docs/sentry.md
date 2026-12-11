@@ -15,17 +15,17 @@ Grafana-стек (метрики, логи, трейсы) отвечает на 
 
 ## Что сделано в коде
 
-| Файл                                                               | Назначение                                                                                                  |
-| ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
-| `apps/web/instrumentation-client.ts`                               | Инициализация в браузере                                                                                    |
-| `apps/web/sentry.server.config.ts`                                 | Инициализация на сервере (из `register()` в `instrumentation.ts`)                                           |
-| `apps/web/instrumentation.ts`                                      | `onRequestError = Sentry.captureRequestError`: ошибки серверных компонентов, route handlers, server actions |
-| `apps/web/shared/lib/sentry.ts`                                    | Общие настройки: политика сбора данных, `scrubEvent`, шум и расширения браузера                             |
-| `apps/web/app/[locale]/error.tsx`                                  | Граница ошибки страницы: карточка, кнопки «Повторить» и «На главную», отправка в Sentry                     |
-| `apps/web/app/global-error.tsx`                                    | Ошибка в корневом layout: свой `<html>`, тексты из `@repo/i18n` без провайдера                              |
-| `apps/web/next.config.js`                                          | `withSentryConfig` (из `@sentry/nextjs/config`): release и загрузка sourcemaps                              |
-| `Dockerfile`, `.github/workflows/docker.yml`                       | Build args и BuildKit secret для sourcemaps                                                                 |
-| `nginx/snippets/csp-report-only.inc`, `infra/helm/app/values.yaml` | `https://*.ingest.de.sentry.io` в `connect-src` (CSP пока Report-Only)                                      |
+| Файл                                                    | Назначение                                                                                                  |
+| ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `apps/web/instrumentation-client.ts`                    | Инициализация в браузере                                                                                    |
+| `apps/web/sentry.server.config.ts`                      | Инициализация на сервере (из `register()` в `instrumentation.ts`)                                           |
+| `apps/web/instrumentation.ts`                           | `onRequestError = Sentry.captureRequestError`: ошибки серверных компонентов, route handlers, server actions |
+| `apps/web/shared/lib/sentry.ts`                         | Общие настройки: политика сбора данных, `scrubEvent`, шум и расширения браузера                             |
+| `apps/web/app/[locale]/error.tsx`                       | Граница ошибки страницы: карточка, кнопки «Повторить» и «На главную», отправка в Sentry                     |
+| `apps/web/app/global-error.tsx`                         | Ошибка в корневом layout: свой `<html>`, тексты из `@repo/i18n` без провайдера                              |
+| `apps/web/next.config.js`                               | `withSentryConfig` (из `@sentry/nextjs/config`): release и загрузка sourcemaps                              |
+| `Dockerfile`, `.github/workflows/docker.yml`            | Build args и BuildKit secret для sourcemaps                                                                 |
+| `nginx/snippets/csp.inc`, `infra/helm/app/values*.yaml` | `https://*.ingest.de.sentry.io` в `connect-src`; в проде `report-uri` CSP на security-эндпоинт `hsd-web`    |
 
 Тексты ошибок: `errorPage` в `packages/i18n/src/messages/{en,uk}/common.json`.
 
@@ -63,6 +63,7 @@ Grafana-стек (метрики, логи, трейсы) отвечает на 
 
 - Прод: DSN в бандле, тестовая ошибка с боевого сайта дошла в проект `hsd-web` (организация `demoproject-co`, EU) с релизом `sha-<коммит>`, окружением `production`, без cookie, заголовков и query.
 - Sourcemaps: первая сборка прошла без секрета `SENTRY_AUTH_TOKEN`, поэтому стеки были минифицированными. Секрет добавлен позже, проверять надо на ошибке из сборки после этого.
+- CSP: полная политика web в боевом режиме, нарушения приходят в `hsd-web` как события типа CSP (`report-uri` в `ingress.headers.cspReportUri`, `infra/helm/app/values-prod.yaml`). Отчёт `frame-ancestors` от `https://www.google.com/` из iframe reCAPTCHA это политика самого Google, сюда он не попадает.
 
 ## Не сделано (осознанно)
 
@@ -70,4 +71,3 @@ Grafana-стек (метрики, логи, трейсы) отвечает на 
 - Связка Sentry ↔ Grafana по `trace_id` (тег в событии и ссылка в Tempo).
 - Session Replay (понадобятся маскирование полей и проверка платёжных форм).
 - Туннель (`tunnelRoute`): без него ad-block у части пользователей режет отправку. Включать, если по данным пропадает много событий.
-- Перевод CSP из Report-Only в enforce (отдельная задача из `FIX.md`): хост Sentry уже добавлен в `connect-src`.
