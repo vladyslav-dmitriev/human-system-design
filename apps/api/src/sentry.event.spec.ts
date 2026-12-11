@@ -46,8 +46,11 @@ describe('scrubEvent', () => {
         breadcrumbs: [
           { data: { url: 'https://s3.example.com/f?X-Amz-Signature=x' } },
         ],
+        extra: { email: 'a@b.c' },
       }),
     );
+
+    expect(result.extra).toBeUndefined();
 
     expect(result.user).toEqual({ id: 'u1' });
     expect(result.request).toEqual({

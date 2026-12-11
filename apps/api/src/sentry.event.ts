@@ -1,6 +1,8 @@
 /**
  * Чистые функции для событий Sentry в API: что SDK вправе собирать, чистка события и
  * связка с трейсом OpenTelemetry (ссылки в Grafana). Подробности: docs/sentry.md.
+ *
+ * Держать в синхроне с apps/web/shared/lib/sentry.ts: там те же политика данных, scrubEvent и linkOtelTrace.
  */
 import type { ErrorEvent, NodeOptions } from '@sentry/node';
 
@@ -50,6 +52,9 @@ export const scrubEvent = (event: ErrorEvent): ErrorEvent => {
   if (event.user) {
     event.user = event.user.id ? { id: event.user.id } : undefined;
   }
+
+  // Поля брошенного объекта (не Error) SDK кладёт в extra: там могут быть данные запроса
+  delete event.extra;
 
   if (event.request) {
     delete event.request.cookies;

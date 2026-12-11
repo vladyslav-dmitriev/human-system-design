@@ -58,7 +58,7 @@ config:
     # DSN не секрет (у web он и так в бандле браузера), релиз sha-<коммит> вшит в образ.
     SENTRY_DSN: ""
     SENTRY_ENVIRONMENT: production
-    # Ссылки из события Sentry на трейс и логи в Grafana
+    # Ссылки из события Sentry на трейс и логи в Grafana. Тот же адрес у web ниже и в grafana_url (infra/terraform/alerts)
     GRAFANA_URL: https://playfullion1717.grafana.net
   web:
     # Ссылки из серверного события Sentry на трейс и логи в Grafana (docs/sentry.md)

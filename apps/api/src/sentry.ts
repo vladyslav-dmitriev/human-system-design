@@ -75,7 +75,12 @@ export const captureServerError = (exception: unknown): void => {
     return;
   }
 
-  Sentry.captureException(exception);
+  // Брошенный объект, а не Error, SDK сериализовал бы целиком. Его полный вид остаётся в логе Loki.
+  Sentry.captureException(
+    exception instanceof Error
+      ? exception
+      : new Error('Non-Error exception thrown'),
+  );
 };
 
 startSentry();

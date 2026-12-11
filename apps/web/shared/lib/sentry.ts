@@ -4,6 +4,8 @@
  * Sentry включается только если при сборке задан NEXT_PUBLIC_SENTRY_DSN. Без него
  * инициализация пропускается, приложение работает как раньше. Трейсы Sentry не собирает
  * (их ведёт OpenTelemetry → Grafana): только ошибки и записи сессий (Replay) при ошибке.
+ *
+ * Держать в синхроне с apps/api/src/sentry.event.ts: там те же политика данных, scrubEvent и linkOtelTrace.
  */
 import type {
   BrowserOptions,
@@ -62,6 +64,9 @@ export function scrubEvent(event: ErrorEvent): ErrorEvent {
   if (event.user) {
     event.user = event.user.id ? { id: event.user.id } : undefined;
   }
+
+  // Поля брошенного объекта (не Error) SDK кладёт в extra: там могут быть данные пользователя
+  delete event.extra;
 
   if (event.request) {
     delete event.request.cookies;

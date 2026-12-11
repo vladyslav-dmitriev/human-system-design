@@ -102,6 +102,17 @@ describe("настройки", () => {
   });
 });
 
+describe("scrubEvent extra", () => {
+  it("удаляет extra: туда SDK кладёт поля брошенного объекта", () => {
+    const event = scrubEvent({
+      type: undefined,
+      extra: { email: "a@b.c" },
+    } as ErrorEvent);
+
+    expect(event.extra).toBeUndefined();
+  });
+});
+
 describe("Session Replay", () => {
   it("пишет только при ошибке и маскирует всё", () => {
     expect(SENTRY_REPLAY_SAMPLE_RATES).toEqual({

@@ -62,7 +62,7 @@ export default async function CheckoutPage({
   searchParams,
 }: CheckoutPageProps) {
   const params = await searchParams;
-  const { priceId, email, type, billingOperation } = params;
+  const { priceId, type, billingOperation } = params;
   const locale = await getLocale();
 
   // Гостю нечего оплачивать: ведём на вход и возвращаем на checkout после логина
@@ -70,7 +70,9 @@ export default async function CheckoutPage({
   if (!session) {
     const query = new URLSearchParams(
       Object.entries(params).filter(
-        (entry): entry is [string, string] => typeof entry[1] === "string",
+        // email из старых ссылок не переносим: адрес страницы попадает в Session Replay
+        (entry): entry is [string, string] =>
+          entry[0] !== "email" && typeof entry[1] === "string",
       ),
     ).toString();
     const callbackUrl = `${ROUTE.CHECKOUT}${query ? `?${query}` : ""}`;
@@ -111,7 +113,7 @@ export default async function CheckoutPage({
   return (
     <div className="container mx-auto py-6 px-4">
       <CheckoutForm
-        userEmail={email}
+        userEmail={session?.user?.email ?? undefined}
         paymentMethods={paymentMethods}
         summary={summary}
         request={{ priceId: priceId!, type: type!, operation }}
