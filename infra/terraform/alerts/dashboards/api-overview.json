@@ -239,7 +239,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(rate(http_requests_total{cluster=\"hsd-prod\", status=~\"5..\"}[5m])) / sum(rate(http_requests_total{cluster=\"hsd-prod\"}[5m]))",
+          "expr": "(sum(rate(http_requests_total{cluster=\"hsd-prod\", status=~\"5..\"}[5m])) or vector(0)) / sum(rate(http_requests_total{cluster=\"hsd-prod\"}[5m]))",
           "legendFormat": ""
         }
       ]
@@ -472,7 +472,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(rate(http_requests_total{cluster=\"hsd-prod\", status=~\"5..\"}[5m])) / sum(rate(http_requests_total{cluster=\"hsd-prod\"}[5m]))",
+          "expr": "(sum(rate(http_requests_total{cluster=\"hsd-prod\", status=~\"5..\"}[5m])) or vector(0)) / sum(rate(http_requests_total{cluster=\"hsd-prod\"}[5m]))",
           "legendFormat": "5xx"
         }
       ]
@@ -761,7 +761,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "topk(10, histogram_quantile(0.95, sum by (le, route) (rate(http_request_duration_seconds_bucket{cluster=\"hsd-prod\"}[1h]))))",
+          "expr": "topk(10, histogram_quantile(0.95, sum by (le, route) (rate(http_request_duration_seconds_bucket{cluster=\"hsd-prod\"}[1h]))) > 0)",
           "instant": true,
           "format": "table",
           "legendFormat": ""
