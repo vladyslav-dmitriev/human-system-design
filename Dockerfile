@@ -62,14 +62,31 @@ ARG NEXT_PUBLIC_STRIPE_PUBLIC_KEY
 ARG NEXT_PUBLIC_GOOGLE_CAPTCHA_PUBLIC_KEY
 ARG NEXT_PUBLIC_GROWTHBOOK_API_HOST
 ARG NEXT_PUBLIC_GROWTHBOOK_CLIENT_KEY
+# Sentry (docs/sentry.md): DSN публичный. Токен загрузки sourcemaps - секрет, он передаётся не ARG, а
+# BuildKit secret (id=sentry_auth_token) и не остаётся ни в слоях, ни в истории образа.
+ARG NEXT_PUBLIC_SENTRY_DSN
+ARG NEXT_PUBLIC_SENTRY_ENVIRONMENT
+ARG SENTRY_ORG
+ARG SENTRY_PROJECT
+ARG SENTRY_URL
+ARG SENTRY_RELEASE
 ENV NEXT_PUBLIC_API_CLIENT_URL=${NEXT_PUBLIC_API_CLIENT_URL} \
     NEXT_PUBLIC_API_SERVER_URL=${NEXT_PUBLIC_API_SERVER_URL} \
     NEXT_PUBLIC_STRIPE_PUBLIC_KEY=${NEXT_PUBLIC_STRIPE_PUBLIC_KEY} \
     NEXT_PUBLIC_GOOGLE_CAPTCHA_PUBLIC_KEY=${NEXT_PUBLIC_GOOGLE_CAPTCHA_PUBLIC_KEY} \
     NEXT_PUBLIC_GROWTHBOOK_API_HOST=${NEXT_PUBLIC_GROWTHBOOK_API_HOST} \
     NEXT_PUBLIC_GROWTHBOOK_CLIENT_KEY=${NEXT_PUBLIC_GROWTHBOOK_CLIENT_KEY} \
+    NEXT_PUBLIC_SENTRY_DSN=${NEXT_PUBLIC_SENTRY_DSN} \
+    NEXT_PUBLIC_SENTRY_ENVIRONMENT=${NEXT_PUBLIC_SENTRY_ENVIRONMENT} \
+    SENTRY_ORG=${SENTRY_ORG} \
+    SENTRY_PROJECT=${SENTRY_PROJECT} \
+    SENTRY_URL=${SENTRY_URL} \
+    SENTRY_RELEASE=${SENTRY_RELEASE} \
     NEXT_TELEMETRY_DISABLED=1
-RUN pnpm --filter web build
+# Без секрета (локальная сборка, PR) токен пустой: sourcemaps не загружаются, сборка проходит как раньше
+RUN --mount=type=secret,id=sentry_auth_token \
+    SENTRY_AUTH_TOKEN="$(cat /run/secrets/sentry_auth_token 2>/dev/null || true)" \
+    pnpm --filter web build
 
 # --- Этап 5: prod-образ web ---
 # outputFileTracingRoot = корень монорепо, поэтому server.js лежит в apps/web/server.js внутри standalone.

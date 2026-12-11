@@ -1,6 +1,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import createNextIntlPlugin from "next-intl/plugin";
+import { withSentryConfig } from "@sentry/nextjs/config";
 
 // Корень монорепо задаём явно: иначе Next ищет lockfile выше по дереву
 // и может взять чужой (например, ~/pnpm-lock.yaml)
@@ -32,4 +33,16 @@ const nextConfig = {
 
 const withNextIntl = createNextIntlPlugin("./i18n/request.ts");
 
-export default withNextIntl(nextConfig);
+// Sentry (docs/sentry.md). Загрузка sourcemaps идёт только при SENTRY_AUTH_TOKEN (CI-сборка образа);
+// без токена (локально, форки, PR) сборка проходит как раньше. Хост EU задаётся SENTRY_URL.
+export default withSentryConfig(withNextIntl(nextConfig), {
+  org: process.env.SENTRY_ORG,
+  project: process.env.SENTRY_PROJECT,
+  authToken: process.env.SENTRY_AUTH_TOKEN,
+  release: { name: process.env.SENTRY_RELEASE || undefined },
+  telemetry: false,
+  silent: !process.env.CI,
+  widenClientFileUpload: true,
+  // Исходные карты нужны только Sentry, в образ и в браузер они не попадают
+  sourcemaps: { deleteSourcemapsAfterUpload: true },
+});

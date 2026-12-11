@@ -70,6 +70,7 @@ pnpm format                       # prettier
 
 - [docs/k8s-deploy.md](docs/k8s-deploy.md): Kubernetes, Terraform, ArgoCD, секреты, бэкапы, CI → деплой.
 - [docs/observability.md](docs/observability.md): трейсы, JSON-логи, метрики, алерты и дашборды в Grafana Cloud.
+- [docs/sentry.md](docs/sentry.md): ошибки браузера и сервера web в Sentry, ручные шаги включения.
 - [docs/runbooks.md](docs/runbooks.md): что делать при каждом алерте.
 - [docs/fix-plan.md](docs/fix-plan.md) и [FIX.md](FIX.md): план исправлений (выполнен) и список известных проблем.
 - [infra/terraform/README.md](infra/terraform/README.md), [infra/terraform/alerts/README.md](infra/terraform/alerts/README.md): работа с Terraform.

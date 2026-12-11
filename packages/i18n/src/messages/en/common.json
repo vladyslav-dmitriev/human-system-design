@@ -36,5 +36,12 @@
     "CONFLICT": "This conflicts with existing data",
     "PAYLOAD_TOO_LARGE": "The file is too large (max 5 MB)"
   },
+  "errorPage": {
+    "title": "Something went wrong",
+    "description": "We have been notified and are looking into it. Try again or go back to the home page.",
+    "retry": "Try again",
+    "home": "Go home",
+    "errorId": "Error ID: {id}"
+  },
   "theme_toggle": "Toggle dark theme"
 }
