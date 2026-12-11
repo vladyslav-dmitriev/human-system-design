@@ -1,135 +1,75 @@
-# Turborepo starter
+# human-system-design
 
-This Turborepo starter is maintained by the Turborepo core team.
+Монорепо на Turborepo + pnpm: веб-приложение (Next.js), backend (NestJS), e2e-тесты и инфраструктура (Docker, Kubernetes, Terraform). Весь код на TypeScript. Прод работает на одном сервере Hetzner (k3s) по адресу `https://app.vladyslavdmitriev.com`.
 
-## Using this example
+## Структура
 
-Run the following command:
+| Путь                                                   | Что это                                                                   |
+| ------------------------------------------------------ | ------------------------------------------------------------------------- |
+| `apps/web`                                             | Клиент: Next 16, React 19, next-auth 5, next-intl, Tailwind 4, Stripe     |
+| `apps/api`                                             | Backend: NestJS 11, Prisma 7 (Postgres), BullMQ, RabbitMQ, Redis, Swagger |
+| `packages/e2e`                                         | Playwright-тесты                                                          |
+| `packages/ui`, `packages/i18n`                         | Общие компоненты и переводы (синхронизация через Crowdin)                 |
+| `packages/eslint-config`, `packages/typescript-config` | Общие конфиги                                                             |
+| `infra/helm`, `infra/argocd`, `infra/k8s`              | Helm-чарты (`app`, `deps`, `monitoring`), приложения ArgoCD, манифесты    |
+| `infra/terraform`                                      | Сервер, DNS и файрвол (корни `.`, `ip`) и алерты Grafana (`alerts`)       |
+| `infra/scripts`                                        | Локальный minikube, bootstrap сервера, шифрование секретов                |
+| `docs`                                                 | Планы, решения и runbooks (список ниже)                                   |
 
-```sh
-npx create-turbo@latest
+Подробнее про слои `apps/web`, модули `apps/api`, правила для агентов и пайплайн новых фич: [CLAUDE.md](CLAUDE.md).
+
+## Три режима запуска
+
+Требуется Node `>=20.19` и pnpm 9. Один раз: `pnpm install`.
+
+### 1. Разработка (docker compose, hot reload)
+
+```bash
+docker compose up -d              # api, web (исходники смонтированы, hot reload), postgres, redis, rabbitmq, nginx
 ```
 
-## What's inside?
+Сайт открывается на `http://myapp.local` (строка `127.0.0.1 myapp.local` в `/etc/hosts`). Без Docker приложения можно запускать на хосте: `pnpm --filter web dev` (порт 3000) и `pnpm --filter api start:dev`, зависимости при этом поднимаются из compose.
 
-This Turborepo includes the following packages/apps:
+Переменные: скопируйте `apps/api/.env.example` в `apps/api/.env` и `apps/web/.env.example` в `apps/web/.env`, подставьте свои значения. Вспомогательные сервисы (pgadmin, бэкап томов) запускаются профилем `tools`: `docker compose --profile tools up -d`.
 
-### Apps and Packages
+### 2. Проверка деплоя локально (minikube)
 
-- `docs`: a [Next.js](https://nextjs.org/) app
-- `web`: another [Next.js](https://nextjs.org/) app
-- `@repo/ui`: a stub React component library shared by both `web` and `docs` applications
-- `@repo/eslint-config`: `eslint` configurations (includes `eslint-config-next` and `eslint-config-prettier`)
-- `@repo/typescript-config`: `tsconfig.json`s used throughout the monorepo
+Тот же Helm-чарт, что и на сервере, на `https://myapp.local`.
 
-Each package/app is 100% [TypeScript](https://www.typescriptlang.org/).
-
-### Utilities
-
-This Turborepo has some additional tools already setup for you:
-
-- [TypeScript](https://www.typescriptlang.org/) for static type checking
-- [ESLint](https://eslint.org/) for code linting
-- [Prettier](https://prettier.io) for code formatting
-
-### Build
-
-To build all apps and packages, run the following command:
-
-```
-cd my-turborepo
-
-# With [global `turbo`](https://turborepo.com/docs/getting-started/installation#global-installation) installed (recommended)
-turbo build
-
-# Without [global `turbo`](https://turborepo.com/docs/getting-started/installation#global-installation), use your package manager
-npx turbo build
-yarn dlx turbo build
-pnpm exec turbo build
+```bash
+pnpm k8s:up        # сборка образов, кластер, Traefik, секреты, helm install
+pnpm k8s:proxy     # доступ на 127.0.0.1:80/443 без sudo
+pnpm k8s:check     # проверка маршрутов, закрытых путей и NetworkPolicy
+pnpm k8s:down      # удалить кластер (данные БД пропадут)
 ```
 
-You can build a specific package by using a [filter](https://turborepo.com/docs/crafting-your-repository/running-tasks#using-filters):
+Требования к ключам, mkcert и e2e на minikube: [docs/k8s-deploy.md](docs/k8s-deploy.md), фаза 3.
 
-```
-# With [global `turbo`](https://turborepo.com/docs/getting-started/installation#global-installation) installed (recommended)
-turbo build --filter=docs
+### 3. Прод (k3s на Hetzner)
 
-# Without [global `turbo`](https://turborepo.com/docs/getting-started/installation#global-installation), use your package manager
-npx turbo build --filter=docs
-yarn exec turbo build --filter=docs
-pnpm exec turbo build --filter=docs
-```
+Мерж в `main` сам выкатывается на сервер: CI собирает образы, открывает PR с новым тегом в `infra/helm/app/values-prod.yaml`, ArgoCD синхронизирует кластер. Руками на сервере ничего менять не нужно, ручные правки откатываются к git.
 
-### Develop
+Сервер, DNS и ArgoCD создаёт Terraform из `infra/terraform` (сервер одноразовый: `terraform destroy` и `apply` возвращают рабочий кластер, бэкап Postgres лежит в Cloudflare R2). Секреты в git хранятся только зашифрованными (Sealed Secrets).
 
-To develop all apps and packages, run the following command:
+> `terraform apply` и `terraform destroy` запускает только человек, в своём терминале, токены вводятся там же и не попадают в git и в чат. `destroy` удаляет данные: сначала внеплановый бэкап (порядок в [docs/k8s-deploy.md](docs/k8s-deploy.md)).
 
-```
-cd my-turborepo
+## Проверки
 
-# With [global `turbo`](https://turborepo.com/docs/getting-started/installation#global-installation) installed (recommended)
-turbo dev
-
-# Without [global `turbo`](https://turborepo.com/docs/getting-started/installation#global-installation), use your package manager
-npx turbo dev
-yarn exec turbo dev
-pnpm exec turbo dev
+```bash
+pnpm lint
+pnpm typecheck
+pnpm --filter web test:run        # vitest
+pnpm --filter api test            # jest
+pnpm test:e2e                     # Playwright, нужен поднятый стек
+pnpm format                       # prettier
 ```
 
-You can develop a specific package by using a [filter](https://turborepo.com/docs/crafting-your-repository/running-tasks#using-filters):
+Перед PR прогоните `typecheck`, `lint` и тесты затронутого пакета. CI дополнительно проверяет Docker-образы, Helm, Terraform (`fmt` и `validate`), CodeQL и зависимости.
 
-```
-# With [global `turbo`](https://turborepo.com/docs/getting-started/installation#global-installation) installed (recommended)
-turbo dev --filter=web
+## Документация
 
-# Without [global `turbo`](https://turborepo.com/docs/getting-started/installation#global-installation), use your package manager
-npx turbo dev --filter=web
-yarn exec turbo dev --filter=web
-pnpm exec turbo dev --filter=web
-```
-
-### Remote Caching
-
-> [!TIP]
-> Vercel Remote Cache is free for all plans. Get started today at [vercel.com](https://vercel.com/signup?/signup?utm_source=remote-cache-sdk&utm_campaign=free_remote_cache).
-
-Turborepo can use a technique known as [Remote Caching](https://turborepo.com/docs/core-concepts/remote-caching) to share cache artifacts across machines, enabling you to share build caches with your team and CI/CD pipelines.
-
-By default, Turborepo will cache locally. To enable Remote Caching you will need an account with Vercel. If you don't have an account you can [create one](https://vercel.com/signup?utm_source=turborepo-examples), then enter the following commands:
-
-```
-cd my-turborepo
-
-# With [global `turbo`](https://turborepo.com/docs/getting-started/installation#global-installation) installed (recommended)
-turbo login
-
-# Without [global `turbo`](https://turborepo.com/docs/getting-started/installation#global-installation), use your package manager
-npx turbo login
-yarn exec turbo login
-pnpm exec turbo login
-```
-
-This will authenticate the Turborepo CLI with your [Vercel account](https://vercel.com/docs/concepts/personal-accounts/overview).
-
-Next, you can link your Turborepo to your Remote Cache by running the following command from the root of your Turborepo:
-
-```
-# With [global `turbo`](https://turborepo.com/docs/getting-started/installation#global-installation) installed (recommended)
-turbo link
-
-# Without [global `turbo`](https://turborepo.com/docs/getting-started/installation#global-installation), use your package manager
-npx turbo link
-yarn exec turbo link
-pnpm exec turbo link
-```
-
-## Useful Links
-
-Learn more about the power of Turborepo:
-
-- [Tasks](https://turborepo.com/docs/crafting-your-repository/running-tasks)
-- [Caching](https://turborepo.com/docs/crafting-your-repository/caching)
-- [Remote Caching](https://turborepo.com/docs/core-concepts/remote-caching)
-- [Filtering](https://turborepo.com/docs/crafting-your-repository/running-tasks#using-filters)
-- [Configuration Options](https://turborepo.com/docs/reference/configuration)
-- [CLI Usage](https://turborepo.com/docs/reference/command-line-reference)
+- [docs/k8s-deploy.md](docs/k8s-deploy.md): Kubernetes, Terraform, ArgoCD, секреты, бэкапы, CI → деплой.
+- [docs/observability.md](docs/observability.md): трейсы, JSON-логи, метрики, алерты и дашборды в Grafana Cloud.
+- [docs/runbooks.md](docs/runbooks.md): что делать при каждом алерте.
+- [docs/fix-plan.md](docs/fix-plan.md) и [FIX.md](FIX.md): план исправлений (выполнен) и список известных проблем.
+- [infra/terraform/README.md](infra/terraform/README.md), [infra/terraform/alerts/README.md](infra/terraform/alerts/README.md): работа с Terraform.
