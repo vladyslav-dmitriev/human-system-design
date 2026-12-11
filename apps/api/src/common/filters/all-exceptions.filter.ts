@@ -6,6 +6,7 @@ import {
   HttpStatus,
   Logger,
 } from '@nestjs/common';
+import { isSpanContextValid, trace } from '@opentelemetry/api';
 import type { Request, Response } from 'express';
 
 import { ErrorCode } from '../errors';
@@ -15,6 +16,8 @@ export type ApiErrorBody = {
   message: string | string[];
   error: string;
   code?: string;
+  /** ID трейса запроса при включённом трейсинге: по нему запрос ищется в Tempo и Loki */
+  traceId?: string;
 };
 
 const STATUS_TO_CODE: Partial<Record<number, ErrorCode>> = {
@@ -36,6 +39,15 @@ const statusName = (status: number): string =>
     .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
     .join(' ');
 
+/** traceId текущего запроса (без трейсинга активного спана нет) */
+const activeTraceId = (): string | undefined => {
+  const spanContext = trace.getActiveSpan()?.spanContext();
+
+  return spanContext && isSpanContextValid(spanContext)
+    ? spanContext.traceId
+    : undefined;
+};
+
 const codeForStatus = (status: number): string | undefined =>
   status >= 500 ? ErrorCode.INTERNAL : STATUS_TO_CODE[status];
 
@@ -54,7 +66,7 @@ const prismaErrorCode = (exception: unknown): string | null => {
 };
 
 /**
- * Приводит любое исключение к виду `{ statusCode, message, error, code }`.
+ * Приводит любое исключение к виду `{ statusCode, message, error, code, traceId? }`.
  * Не отдаёт клиенту стек и тексты Prisma / сторонних SDK, 5xx логирует.
  */
 @Catch()
@@ -70,7 +82,11 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const response = ctx.getResponse<Response>();
     const request = ctx.getRequest<Request>();
 
-    const body = this.toBody(exception);
+    const traceId = activeTraceId();
+    const body: ApiErrorBody = {
+      ...this.toBody(exception),
+      ...(traceId ? { traceId } : {}),
+    };
 
     if (body.statusCode >= 500) {
       this.logger.error(

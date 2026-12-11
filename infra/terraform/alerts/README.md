@@ -25,11 +25,11 @@
    cp backend.hcl.example backend.hcl        # подставьте endpoint R2 как в ../backend.hcl, ключ уже prod/alerts.tfstate
    cp terraform.tfvars.example terraform.tfvars   # впишите alert_email
    ```
-3. Токен на чтение для `datasources.tf`: Grafana Cloud -> Access Policies -> Create access policy (скоупы `logs:read` и `traces:read`) -> Add token. Он нужен Grafana, чтобы ходить в Loki и Tempo стека.
+3. Токен на чтение для `datasources.tf`: Grafana Cloud -> Access Policies -> Create access policy (скоупы `metrics:read`, `logs:read` и `traces:read`) -> Add token. Он нужен Grafana, чтобы ходить в Prometheus, Loki и Tempo стека (свои источники `hsd-metrics`, `hsd-logs`, `hsd-traces`). Если политика уже есть без `metrics:read`, добавьте скоуп в неё: токен останется прежним.
 4. Токены только в окружении этого окна терминала:
    ```bash
    export GRAFANA_AUTH=glsa_...              # токен service account
-   export TF_VAR_cloud_read_token=glc_...    # токен чтения logs:read и traces:read
+   export TF_VAR_cloud_read_token=glc_...    # токен чтения metrics:read, logs:read и traces:read
    read -rs TF_VAR_telegram_bot_token && export TF_VAR_telegram_bot_token   # токен бота (ввод скрыт)
    read -r TF_VAR_telegram_chat_id && export TF_VAR_telegram_chat_id        # chat_id
    export AWS_ACCESS_KEY_ID=...              # ключи R2 (state), как для остальных корней

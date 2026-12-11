@@ -1,0 +1,6 @@
+# Полная CSP для web в боевом режиме (локальный compose, web запущен через next dev).
+# Отличия от прода (ingress.headers.webContentSecurityPolicy в infra/helm/app/values.yaml), нужны только next dev:
+# 'unsafe-eval' в script-src (React Refresh) и ws: wss: в connect-src (HMR). Остальное держать в синхроне с helm.
+# 'unsafe-inline' в script-src нужен для inline-скриптов гидрации Next; переход на nonce отдельной задачей.
+# frame-ancestors повторяет security-headers.inc: браузер применяет обе политики.
+add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://js.stripe.com https://*.js.stripe.com https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/ https://cdn.amplitude.com https://cdn.growthbook.io; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' ws: wss: https://api.stripe.com https://m.stripe.network https://www.google.com/recaptcha/ https://*.amplitude.com https://cdn.growthbook.io https://*.ingest.de.sentry.io; frame-src https://js.stripe.com https://*.js.stripe.com https://hooks.stripe.com https://www.google.com/recaptcha/ https://recaptcha.google.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;

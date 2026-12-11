@@ -72,3 +72,6 @@ infra/helm/secrets/
 *.tsbuildinfo
 *.log
 .idea/
+
+# Локальные дампы Postgres из compose (сервис db-backup)
+/backups/

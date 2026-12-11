@@ -17,7 +17,8 @@ import {
 import { useLocale, useTranslations } from "next-intl";
 import { API_URL } from "@/api";
 import { Label } from "@/components/ui/label";
-import { apiErrorKey, getApiErrorCode } from "@/shared/lib/api-error";
+import { useApiErrorMessage } from "@/shared/hooks/use-api-error-message";
+import { apiErrorKey, getApiError } from "@/shared/lib/api-error";
 import { emailSchema, validateWith } from "@/shared/lib/auth-schemas";
 import { FieldError } from "@/shared/ui/field-error";
 
@@ -34,6 +35,7 @@ export function ChangeEmailForm({ currentEmail }: EmailFormProps) {
   const [isLoading, setIsLoading] = useState(false);
 
   const t = useTranslations();
+  const apiErrorMessage = useApiErrorMessage();
   const locale = useLocale();
   const emailId = useId();
   const passwordId = useId();
@@ -77,7 +79,8 @@ export function ChangeEmailForm({ currentEmail }: EmailFormProps) {
       });
 
       if (!response.ok) {
-        const code = await getApiErrorCode(response);
+        const apiError = await getApiError(response);
+        const { code } = apiError;
 
         if (code === "USER_INVALID_PASSWORD") {
           setError("currentPassword", { message: apiErrorKey(code) });
@@ -85,7 +88,7 @@ export function ChangeEmailForm({ currentEmail }: EmailFormProps) {
           setError("email", { message: apiErrorKey(code) });
         } else {
           toast.error(t("update_error_title"), {
-            description: t(apiErrorKey(code)),
+            description: apiErrorMessage(apiError),
           });
         }
         return;

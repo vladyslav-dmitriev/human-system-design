@@ -1,5 +1,5 @@
 /**
- * Ошибки Nest API: тело `{ statusCode, message, error, code }`.
+ * Ошибки Nest API: тело `{ statusCode, message, error, code, traceId? }`.
  * Код переводится в ключ `common.errors.<CODE>`; неизвестный код → `INTERNAL`.
  * Список кодов совпадает с `apps/api/src/common/errors/error-code.ts`.
  */
@@ -28,27 +28,51 @@ const isApiErrorCode = (value: unknown): value is ApiErrorCode =>
   typeof value === "string" &&
   (API_ERROR_CODES as readonly string[]).includes(value);
 
-/** Код ошибки из ответа API; тело может быть пустым или не JSON */
-export const getApiErrorCode = async (
-  response: Response,
-): Promise<ApiErrorCode> => {
-  if (response.status === 429) return "RATE_LIMITED";
+export type ApiError = {
+  code: ApiErrorCode;
+  /** ID трейса запроса (OpenTelemetry), только для 5xx: по нему ищем запрос в Grafana */
+  traceId?: string;
+};
+
+const TRACE_ID = /^[0-9a-f]{32}$/;
+
+const codeFromStatus = (status: number): ApiErrorCode => {
+  if (status === 401) return "UNAUTHORIZED";
+  if (status === 403) return "FORBIDDEN";
+  if (status === 409) return "CONFLICT";
+  if (status === 413) return "PAYLOAD_TOO_LARGE";
+  if (status === 404) return "NOT_FOUND";
+  return "INTERNAL";
+};
+
+/** Код ошибки и traceId из ответа API; тело может быть пустым или не JSON */
+export const getApiError = async (response: Response): Promise<ApiError> => {
+  if (response.status === 429) return { code: "RATE_LIMITED" };
+  let body: unknown;
   try {
-    const body: unknown = await response.json();
-    if (body && typeof body === "object" && "code" in body) {
-      const { code } = body;
-      if (isApiErrorCode(code)) return code;
-    }
+    body = await response.json();
   } catch {
     // тело не JSON
   }
-  if (response.status === 401) return "UNAUTHORIZED";
-  if (response.status === 403) return "FORBIDDEN";
-  if (response.status === 409) return "CONFLICT";
-  if (response.status === 413) return "PAYLOAD_TOO_LARGE";
-  if (response.status === 404) return "NOT_FOUND";
-  return "INTERNAL";
+  const fields = body && typeof body === "object" ? body : {};
+  const code =
+    "code" in fields && isApiErrorCode(fields.code)
+      ? fields.code
+      : codeFromStatus(response.status);
+  const traceId =
+    response.status >= 500 &&
+    "traceId" in fields &&
+    typeof fields.traceId === "string" &&
+    TRACE_ID.test(fields.traceId)
+      ? fields.traceId
+      : undefined;
+  return traceId ? { code, traceId } : { code };
 };
+
+/** Код ошибки из ответа API; тело может быть пустым или не JSON */
+export const getApiErrorCode = async (
+  response: Response,
+): Promise<ApiErrorCode> => (await getApiError(response)).code;
 
 /** Ключ i18n для `useTranslations("common")` */
 export const apiErrorKey = (code: ApiErrorCode) => `errors.${code}` as const;

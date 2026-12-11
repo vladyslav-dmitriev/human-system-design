@@ -31,11 +31,12 @@ import { FeatureModule } from './billing/feature';
 import { ProductModule } from './billing/product';
 import { AppController } from './app.controller';
 import { AppThrottlerGuard } from './app.throttler.guard';
-import appConfig from 'config/app.config';
+import appConfig, { isTracingEnabled } from 'config/app.config';
 import databaseConfig from 'config/database.config';
 import { validationSchema } from 'config/validation';
 import { buildLoggerParams } from 'config/logger.config';
 import { getBullConnection } from 'config/queue.config';
+import { createQueueTelemetry } from 'utils/queue-telemetry';
 import { RabbitMQModule } from './rabbitmq';
 
 @Module({
@@ -67,8 +68,12 @@ import { RabbitMQModule } from './rabbitmq';
     }),
 
     // Очереди (письма, платежи, PDF). Redis читается лениво, после загрузки .env.
+    // При включённом трейсинге задача несёт контекст трейса: её обработка попадает в трейс запроса.
     BullModule.forRootAsync({
-      useFactory: () => ({ connection: getBullConnection() }),
+      useFactory: () => ({
+        connection: getBullConnection(),
+        ...(isTracingEnabled() ? { telemetry: createQueueTelemetry() } : {}),
+      }),
     }),
 
     PrismaModule,

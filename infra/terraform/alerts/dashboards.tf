@@ -1,12 +1,12 @@
 # Дашборд «Service Health (RED)» (uid остался api-overview, на него ведут ссылки алертов): доступность, RPS, доля 5xx,
 # p50/p95/p99, медленные и ошибочные маршруты, трейсы web, кэш Redis, запросы к БД, память Node.js.
-# Источники: Prometheus Grafana Cloud, Loki и Tempo (hsd-logs, hsd-traces из datasources.tf).
+# Источники: Prometheus Grafana Cloud, Loki и Tempo (hsd-logs, hsd-traces из datasources.tf); панели задержки на hsd-metrics (exemplars).
 resource "grafana_dashboard" "api_overview" {
   folder      = grafana_folder.hsd.uid
   config_json = file("${path.module}/dashboards/api-overview.json")
   overwrite   = true
 
-  depends_on = [grafana_data_source.loki, grafana_data_source.tempo]
+  depends_on = [grafana_data_source.loki, grafana_data_source.tempo, grafana_data_source.prometheus]
 }
 
 # Дашборд «Server & Kubernetes (USE)»: память, CPU, диск и сеть сервера, память и CPU подов против лимитов, рестарты и OOMKilled.

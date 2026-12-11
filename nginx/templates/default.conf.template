@@ -65,7 +65,7 @@ server {
     location / {
         include /etc/nginx/snippets/proxy.inc;
         include /etc/nginx/snippets/security-headers.inc;
-        include /etc/nginx/snippets/csp-report-only.inc;
+        include /etc/nginx/snippets/csp.inc;
         proxy_pass http://web:3000;
     }
 }

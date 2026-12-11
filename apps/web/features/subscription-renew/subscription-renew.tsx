@@ -14,7 +14,8 @@ import {
 import { AutoRenewToggle } from "./auto-renew-toggle";
 import { useTranslations } from "next-intl";
 import { API_URL } from "@/api";
-import { apiErrorKey, getApiErrorCode } from "@/shared/lib/api-error";
+import { useApiErrorMessage } from "@/shared/hooks/use-api-error-message";
+import { getApiError } from "@/shared/lib/api-error";
 
 interface SubscriptionRenewBlockProps {
   // Stripe subscription status: active, past_due, canceled, trialing, ...
@@ -32,6 +33,7 @@ export function SubscriptionRenew({
   const isPremium = status === "active" || status === "past_due";
 
   const t = useTranslations();
+  const apiErrorMessage = useApiErrorMessage();
 
   if (!isPremium) return null;
 
@@ -47,9 +49,9 @@ export function SubscriptionRenew({
       });
 
       if (!response.ok) {
-        const code = await getApiErrorCode(response);
+        const apiError = await getApiError(response);
         toast.error(t("auto_renew_failed"), {
-          description: t(apiErrorKey(code)),
+          description: apiErrorMessage(apiError),
         });
         return;
       }

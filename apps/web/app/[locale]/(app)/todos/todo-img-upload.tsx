@@ -8,7 +8,8 @@ import { Loader2, UploadCloud } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { API_URL } from "@/api";
-import { apiErrorKey, getApiErrorCode } from "@/shared/lib/api-error";
+import { useApiErrorMessage } from "@/shared/hooks/use-api-error-message";
+import { getApiError } from "@/shared/lib/api-error";
 
 export function TodoImageUpload({
   todoId,
@@ -18,6 +19,7 @@ export function TodoImageUpload({
   onUploaded?: (imageUrl: string) => void;
 }) {
   const t = useTranslations();
+  const apiErrorMessage = useApiErrorMessage();
   const [file, setFile] = useState<File | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -52,9 +54,9 @@ export function TodoImageUpload({
       });
 
       if (!response.ok) {
-        const code = await getApiErrorCode(response);
+        const apiError = await getApiError(response);
         toast.error(t("todo_upload_failed"), {
-          description: t(apiErrorKey(code)),
+          description: apiErrorMessage(apiError),
         });
         return;
       }
