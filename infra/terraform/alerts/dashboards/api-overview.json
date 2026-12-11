@@ -589,7 +589,7 @@
       "id": 14,
       "type": "timeseries",
       "title": "Задержка API: p50, p95, p99 (порог p95 1 с)",
-      "description": "",
+      "description": "Точки exemplars (trace_id запроса у бакета гистограммы) открывают трейс в Tempo; источник hsd-metrics.",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -598,7 +598,7 @@
       },
       "datasource": {
         "type": "prometheus",
-        "uid": "grafanacloud-prom"
+        "uid": "hsd-metrics"
       },
       "fieldConfig": {
         "defaults": {
@@ -648,7 +648,8 @@
         {
           "refId": "B",
           "expr": "histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{cluster=\"hsd-prod\"}[5m])))",
-          "legendFormat": "p95"
+          "legendFormat": "p95",
+          "exemplar": true
         },
         {
           "refId": "C",
@@ -661,7 +662,7 @@
       "id": 15,
       "type": "timeseries",
       "title": "Латентность p95 по маршрутам",
-      "description": "",
+      "description": "Точки exemplars (trace_id запроса у бакета гистограммы) открывают трейс в Tempo; источник hsd-metrics.",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -670,7 +671,7 @@
       },
       "datasource": {
         "type": "prometheus",
-        "uid": "grafanacloud-prom"
+        "uid": "hsd-metrics"
       },
       "fieldConfig": {
         "defaults": {
@@ -699,7 +700,8 @@
         {
           "refId": "A",
           "expr": "histogram_quantile(0.95, sum by (le, route) (rate(http_request_duration_seconds_bucket{cluster=\"hsd-prod\"}[5m])))",
-          "legendFormat": "{{route}}"
+          "legendFormat": "{{route}}",
+          "exemplar": true
         }
       ]
     },
@@ -958,7 +960,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(rate(redis_cache_hits_misses{cluster=\"hsd-prod\", result=\"hit\"}[5m])) / sum(rate(redis_cache_hits_misses{cluster=\"hsd-prod\"}[5m]))",
+          "expr": "sum(rate(redis_cache_hits_misses_total{cluster=\"hsd-prod\", result=\"hit\"}[5m])) / sum(rate(redis_cache_hits_misses_total{cluster=\"hsd-prod\"}[5m]))",
           "legendFormat": "hit ratio"
         }
       ]
