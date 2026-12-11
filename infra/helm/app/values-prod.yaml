@@ -61,6 +61,8 @@ config:
     OTEL_TRACES_SAMPLER: parentbased_traceidratio
     OTEL_TRACES_SAMPLER_ARG: "1.0"
     OTEL_RESOURCE_ATTRIBUTES: deployment.environment=prod
+    # JSON-логи сервера Next с trace_id (apps/web/shared/lib/json-console.ts); без переменной логи текстовые
+    LOG_FORMAT: json
 
 ingress:
   className: traefik

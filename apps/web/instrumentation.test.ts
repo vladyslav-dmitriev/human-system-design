@@ -3,6 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const registerOTel = vi.fn();
 vi.mock("@vercel/otel", () => ({ registerOTel }));
 
+const installJsonConsole = vi.fn();
+vi.mock("./shared/lib/json-console", () => ({ installJsonConsole }));
+
 const sentryServerInit = vi.fn();
 vi.mock("./sentry.server.config", () => {
   sentryServerInit();
@@ -17,6 +20,7 @@ const ENV_KEYS = [
   "OTEL_SERVICE_NAME",
   "NEXT_PUBLIC_API_SERVER_URL",
   "NEXT_PUBLIC_SENTRY_DSN",
+  "LOG_FORMAT",
 ] as const;
 
 describe("instrumentation register()", () => {
@@ -25,6 +29,7 @@ describe("instrumentation register()", () => {
   beforeEach(() => {
     registerOTel.mockClear();
     sentryServerInit.mockClear();
+    installJsonConsole.mockClear();
     vi.resetModules();
     for (const key of ENV_KEYS) {
       saved[key] = process.env[key];
@@ -129,6 +134,31 @@ describe("instrumentation register()", () => {
     it("экспортирует onRequestError для ошибок сервера", async () => {
       const mod = await import("./instrumentation");
       expect(typeof mod.onRequestError).toBe("function");
+    });
+  });
+
+  describe("JSON-логи", () => {
+    it("включает JSON-консоль при LOG_FORMAT=json, даже без OTel endpoint", async () => {
+      process.env.NEXT_RUNTIME = "nodejs";
+      process.env.LOG_FORMAT = "json";
+      const { register } = await import("./instrumentation");
+      await register();
+      expect(installJsonConsole).toHaveBeenCalledTimes(1);
+    });
+
+    it("не трогает консоль без LOG_FORMAT", async () => {
+      process.env.NEXT_RUNTIME = "nodejs";
+      const { register } = await import("./instrumentation");
+      await register();
+      expect(installJsonConsole).not.toHaveBeenCalled();
+    });
+
+    it("не трогает консоль вне nodejs", async () => {
+      process.env.NEXT_RUNTIME = "edge";
+      process.env.LOG_FORMAT = "json";
+      const { register } = await import("./instrumentation");
+      await register();
+      expect(installJsonConsole).not.toHaveBeenCalled();
     });
   });
 });
