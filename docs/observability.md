@@ -1,17 +1,17 @@
 # Трейсы и JSON-логи с traceId (OpenTelemetry → Alloy → Grafana Cloud)
 
-Статус (2026-12-10): план утверждён. Часть infra смержена (PR 72, 2026-12-08), но в `values.yaml` остаётся заглушка Tempo-эндпоинта, а ключ `tempo-username` в SealedSecret нужно добавить вручную (раздел «Ручные шаги»). Код API и web в работе (отдельные ветки и PR). Код api и web и включение на проде отложены до сброса лимитов, чек-лист в разделе «Что осталось сделать».
+Статус (2026-12-11): план выполнен, всё работает в проде. Трейсы и JSON-логи включены для api и web, настроены связки лог ↔ трейс, 31 алерт в Grafana (почта и Telegram для `critical`), 5 дашбордов в Terraform (API Overview, API Logs & Traces, Dependencies, Business, Grafana Cloud usage), контроль лимитов Free, runbooks на каждый алерт. Открытые пункты собраны в разделе «Что осталось сделать»: два дашборда (Service Health, Server & Kubernetes), SLO после накопления данных, Sentry по решению владельца, учебный сбой для проверки доставки алертов.
 
 ## Цель
 
-По одному traceId видеть путь запроса SSR → API → Postgres/Redis/внешние API и находить все логи этого запроса в Loki, а из лога открывать трейс. Сейчас есть только метрики и логи подов (Alloy в Grafana Cloud). Не было: трейсов, структурированных логов, связки «лог ↔ трейс», телеметрии Next.js.
+По одному traceId видеть путь запроса SSR → API → Postgres/Redis/внешние API и находить все логи этого запроса в Loki, а из лога открывать трейс. До этого были только метрики и логи подов (Alloy в Grafana Cloud). Не было трейсов, структурированных логов, связки «лог ↔ трейс» и телеметрии Next.js; теперь всё это есть.
 
 ## Решения
 
 - Охват: API и web в проде. Локально и в CI телеметрия выключена (нет `OTEL_EXPORTER_OTLP_ENDPOINT`). Локальный стек Grafana в docker-compose не делаем.
 - Логи API: `nestjs-pino`, JSON в stdout, Alloy уже собирает stdout подов в Loki. Инструментация OTel для pino добавляет в каждую запись `trace_id`, `span_id`, `trace_flags`.
 - Трейсы: OTLP/HTTP (4318) от api и web на Alloy `alloy-receiver` (namespace `monitoring`), оттуда OTLP/gRPC в Grafana Cloud Traces (Tempo).
-- API на CommonJS, поэтому ESM-loader для OTel не нужен: `src/tracing.ts` импортируется первой строкой `src/main.ts`. Инструментации подключаем явным списком (http, express, nestjs-core, pg, ioredis, undici, amqplib, pino), а не `auto-instrumentations-node` целиком: лимит памяти пода 384 Mi.
+- API на CommonJS, поэтому ESM-loader для OTel не нужен: `src/tracing.ts` импортируется первой строкой `src/main.ts`. Инструментации подключаем явным списком (http, express, nestjs-core, pg, ioredis, undici, amqplib, pino), а не `auto-instrumentations-node` целиком: лимит памяти пода был 384 Mi (теперь 512 Mi).
 - Prisma идёт через `@prisma/adapter-pg`, SQL-спаны даёт инструментация `pg`. Параметры SQL в спаны не пишем.
 - Оговорка про охват: сквозной трейс получится для цепочки SSR (Next.js) → API → БД. Запросы, которые браузер шлёт в API напрямую через ingress, начинают трейс на API (браузерного трейсинга нет).
 
@@ -42,7 +42,7 @@ Grafana: derived field в Loki (trace_id) ─▶ Tempo; «trace to logs» в Tem
 
 Пустой `OTEL_EXPORTER_OTLP_ENDPOINT` или `OTEL_SDK_DISABLED=true` полностью выключает трейсинг; приложение стартует как раньше.
 
-Включение в `values-prod.yaml` (последний PR, откат удалением переменных). Заодно поднять `api.resources.limits.memory` с 384Mi до 512Mi (SDK добавляет десятки МБ) и проверить память по `container_memory_working_set_bytes`:
+Включено в `values-prod.yaml` (PR 80, откат удалением переменных). Заодно `api.resources.limits.memory` поднят с 384Mi до 512Mi (SDK добавляет десятки МБ); память смотреть по `container_memory_working_set_bytes`, алерт `PodMemoryNearLimit`. Фактический блок:
 
 ```yaml
 config:
@@ -63,39 +63,27 @@ Alloy (`infra/helm/monitoring/values.yaml`): коллектор `alloy-receiver`
 
 Секрет `grafana-cloud` получает ключ `tempo-username` (ID экземпляра Traces), токену нужен скоуп `traces:write`.
 
+## Что сделано
+
+Выкатка закончена (2026-12-08 … 2026-12-11), все шаги смержены отдельными PR:
+
+- Приёмник Alloy и destination traces, `tempo-username` в `seal-secrets.sh` (PR 72, реальный эндпоинт Tempo: PR 78).
+- API: `src/tracing.ts`, `nestjs-pino`, `isTracingEnabled`, `console.*` заменены на Nest `Logger` (PR 79). Web: `instrumentation.ts` с `@vercel/otel` (PR 77).
+- Включение на проде: OTEL-переменные и лимит памяти api 512Mi в `values-prod.yaml` (PR 80). Связки лог ↔ трейс через свои источники Grafana (PR 82).
+- Метрики очередей и бизнес-счётчики, скрейп RabbitMQ (PR 88); алерты, runbooks, дашборды и Telegram (PR 84, 86, 94, 96, 98); алерты Free-лимитов и SSR web, фильтр проб (PR 100, 103); автопереподключение api к RabbitMQ (PR 99, проверено на проде, runbooks обновлены в PR 105).
+
 ## Что осталось сделать
 
-Сделано: PR 72 (приёмник Alloy, destination traces, `tempo-username` в `seal-secrets.sh`, дашборд, этот документ). Остальное по порядку (каждый шаг отдельный PR в `main`, у агента своя зона по CLAUDE.md):
-
-1. **API (`backend`, только `apps/api`)**:
-   - Зависимости в `dependencies`: `@opentelemetry/sdk-node`, `exporter-trace-otlp-http`, `resources`, `semantic-conventions`, инструментации `http`, `express`, `nestjs-core`, `pg`, `ioredis`, `undici`, `amqplib`, `pino`; `nestjs-pino`, `pino`, `pino-http`; `pino-pretty` в `devDependencies`. Без `auto-instrumentations-node`.
-   - `src/tracing.ts`: NodeSDK только при заданном `OTEL_EXPORTER_OTLP_ENDPOINT` и `OTEL_SDK_DISABLED !== 'true'`; ошибки инициализации и экспорта не роняют старт; игнорировать `/health` и `/metrics`; без `enhancedDatabaseReporting` в `pg`; `sdk.shutdown()` на SIGTERM. Хелпер `isTracingEnabled(env)` в `src/config/app.config.ts` по образцу `isMetricsEnabled`.
-   - `src/main.ts`: `import './tracing';` первой строкой, `NestFactory.create(..., { rawBody: true, bufferLogs: true })`, `app.useLogger(app.get(Logger))`.
-   - `LoggerModule.forRootAsync` в `src/modules/app.module.ts`: `LOG_LEVEL` (default `info`), JSON в проде, `pino-pretty` локально, redact `authorization`, `cookie`, `set-cookie`, `x-internal-secret`, без тел запросов, route вместо сырого URL, `autoLogging.ignore` для `/health` и `/metrics`. `LOG_LEVEL` в Joi (`src/config/validation.ts`) и `.env.example`.
-   - Убрать `console.*`: `rabbitmq/utils/rabbitmq.logger.ts` (делегировать в Nest `Logger`), `rabbitmq.producers.ts` (два `console.log` около строк 59-60), `billing/payment-method/payment-method.service.ts` (около 71, 140, 161), `prisma/prisma.service.ts` (около 99), `emails/i18n.ts` (около 31). Поле `logger` в `AllExceptionsFilter` не переименовывать.
-   - Проверить, что `amqplib`-инструментация сама кладёт `traceparent` в headers RabbitMQ.
-   - Тесты jest: `isTracingEnabled`, redact, `RabbitMQLogger`. Готово, когда зелёные `typecheck`, `lint:check`, `test` (и e2e), а `node dist/src/main.js` стартует без endpoint с JSON-логами; с заглушкой-приёмником (otel-tui или `otel/opentelemetry-collector`) видны спаны http/express/pg/ioredis и `trace_id` в логах.
-2. **Web (`frontend`, только `apps/web`)**: зависимости `@vercel/otel`, `@opentelemetry/api` (и экспортёр, если нужен версии); `apps/web/instrumentation.ts` с `registerOTel` только при `NEXT_RUNTIME === 'nodejs'` и заданном endpoint, `propagateContextUrls` по `NEXT_PUBLIC_API_SERVER_URL`; проверить standalone-сборку (`pnpm --filter web build`, запуск без endpoint и с заглушкой, при наличии Docker `docker build --target web`); тест vitest; закомментированные `OTEL_SERVICE_NAME` и `OTEL_EXPORTER_OTLP_ENDPOINT` в `.env.example`. Контракт `apps/web/api.ts` не меняется.
-3. **Ручные шаги** (раздел ниже) до слияния PR 72, особенно эндпоинт Tempo вместо заглушки и `seal-secrets.sh --grafana --force`.
-4. **PR включения (`devops`)**: блок `config.api` и `config.web` из раздела «Конфигурация» в `infra/helm/app/values-prod.yaml` и `api.resources.limits.memory` 512Mi; проверить, что `helm template` для prod зелёный.
-5. **Связки в Grafana** (derived field Loki → Tempo, trace to logs), затем `qa` (критерии приёмки), `reviewer` и `security` один раз на готовый diff.
-
-## Задачи по зонам
-
-- **backend (`apps/api`)**: зависимости OTel и pino, `src/tracing.ts`, `isTracingEnabled` в `src/config/app.config.ts`, `LoggerModule` (redact `authorization`, `cookie`, `set-cookie`, `x-internal-secret`; без тел запросов; `/health` и `/metrics` не логируем и не трассируем), замена `console.*` на Nest `Logger`, `LOG_LEVEL` в Joi и `.env.example`, тесты.
-- **frontend (`apps/web`)**: `apps/web/instrumentation.ts` с `registerOTel` (только `NEXT_RUNTIME=nodejs` и при заданном endpoint), `propagateContextUrls` для адреса API, проверка standalone-сборки, тест.
-- **devops**: коллектор и destination в `infra/helm/monitoring/values.yaml`, `seal-secrets.sh --grafana` (ключ `tempo-username`), дашборд `infra/terraform/alerts/dashboards/api-logs-traces.json`, OTEL-переменные в `values-prod.yaml` (последний PR), документация.
-- **qa, reviewer, security**: проверка критериев приёмки; `security` смотрит PII в логах и спанах, секреты, токен.
-
-## Порядок выкатки
-
-1. PR devops: Alloy-receiver и destination traces. Перед слиянием человек выполняет ручные шаги ниже, иначе приёмник не запустится (нет ключа `tempo-username`).
-2. PR backend: код трейсинга и JSON-логи. Без endpoint трейсинг выключен, логи уже JSON.
-3. PR frontend: `instrumentation.ts`, неактивен без endpoint.
-4. PR включения: OTEL-переменные и лимит памяти в `values-prod.yaml`.
-5. Связки в Grafana и дашборд.
+1. Дашборд «Service Health (RED)»: расширить «API Overview» (раздел «Дашборды Grafana»).
+2. Дашборд «Server & Kubernetes (USE)»: сделать с нуля (там же).
+3. Учебный сбой для проверки доставки: убить под api, убедиться, что письмо и Telegram пришли и что после восстановления пришло «resolved» (раздел «Доставка и качество алертов»).
+4. SLO по доступности и задержке, когда накопится 2–4 недели данных (раздел «SLO»).
+5. Sentry только по решению владельца (раздел «Ошибки приложения»).
+6. Пункты из блока «Вне объёма» берём по мере необходимости: сейчас ничего из них не требуется.
 
 ## Ручные шаги (токены вводит человек)
+
+Выполнены. Нужны заново только при смене токена, ID экземпляров или пересоздании стека Grafana Cloud: SealedSecret `grafana-cloud` лежит в git, а источники `hsd-logs` и `hsd-traces` живут в Grafana и создаются `terraform apply` в `infra/terraform/alerts`, поэтому при пересоздании сервера (`destroy` + `apply` основного корня) повторять их не нужно.
 
 1. Grafana Cloud → стек → Tempo → Details: взять OTLP-эндпоинт Traces (вид `https://tempo-prod-NN-prod-<регион>.grafana.net:443`) и ID экземпляра Traces. Эндпоинт подставлен в `destinations.grafana-cloud-traces.url`: `https://tempo-prod-30-prod-us-east-3.grafana.net:443` (хост взят из источника `grafanacloud-traces`; если Tempo ответит 404 или отказом, сверить адрес на странице Details в портале).
 2. Access policy: добавить токену скоуп `traces:write` (или выпустить новый).
@@ -115,14 +103,14 @@ Alloy (`infra/helm/monitoring/values.yaml`): коллектор `alloy-receiver`
 
 ## Риски
 
-- Память сервера 4 ГБ: новый приёмник и SDK. Меры: лимит приёмника 256 Mi, явный список инструментаций, лимит api 512 Mi, наблюдение по метрикам.
+- Память сервера: 8 ГБ (`cpx32`) на всё приложение, зависимости и мониторинг; приёмник и SDK добавляют нагрузку. Меры: лимит приёмника 256 Mi, явный список инструментаций, лимит api и web 512 Mi, алерты `PodMemoryNearLimit` и `NodeMemoryHigh`.
 - Лимиты Free: трейсы 50 ГБ в месяц, хранение 14 дней; при росте трафика снижаем `OTEL_TRACES_SAMPLER_ARG`.
 - PII в логах и спанах: redact заголовков, без тел и параметров SQL, route вместо URL.
 - Кардинальность: `trace_id` остаётся полем в JSON-строке, не лейблом Loki.
 - Формат уровня в запросах дашборда: запросы в `api-logs-traces.json` рассчитаны на числовой `level` pino (50 = error, 40 = warn). Если логгер настроят на текстовые уровни, поправить запросы.
 - Заголовок `X-Scope-OrgID` в экспортёре трейсов берётся из секрета (поле `tenantId` пустое): так же устроен destination логов; после первого выката убедиться, что Tempo принимает данные, при отказе задать `tenantId` или `extraHeaders`.
 
-## Дашборды Grafana (следующий этап, делаем позже)
+## Дашборды Grafana
 
 Принцип: один дашборд отвечает на один вопрос, 6–12 панелей, сверху ключевые числа, ниже детали; у каждой панели понятно, что «хорошо» и что «плохо». Всего 5 дашбордов, больше не нужно. Алерты важнее дашбордов: на график смотрят, когда уже есть повод. Все дашборды описываем в Terraform рядом с существующими (`infra/terraform/alerts/dashboards/*.json`, ресурсы в `dashboards.tf`).
 
@@ -132,11 +120,11 @@ Alloy (`infra/helm/monitoring/values.yaml`): коллектор `alloy-receiver`
 | 2   | Server & Kubernetes (USE) | «Хватает ли серверу на 4 ГБ ресурсов?»                | сделать                        |
 | 3   | Dependencies              | «Что из Postgres, Redis, RabbitMQ, очередей сломано?» | сделано (очереди и RabbitMQ)   |
 | 4   | Business / Product        | «Люди могут регистрироваться и платить?»              | сделано                        |
-| 5   | Logs & Traces (отладка)   | «Что именно упало и почему?»                          | есть в PR 72                   |
+| 5   | Logs & Traces (отладка)   | «Что именно упало и почему?»                          | сделано (PR 72)                |
 
-**1. Service Health (расширить «API Overview»).** Сверху: доступность (Synthetic Monitoring), RPS, доля 5xx, p95. Ниже: топ медленных маршрутов, ошибки по маршрутам, p50, p95, p99. Добавить web: время ответа SSR и ошибки (после включения трейсов).
+**1. Service Health (расширить «API Overview»).** Сверху: доступность (Synthetic Monitoring), RPS, доля 5xx, p95. Ниже: топ медленных маршрутов, ошибки по маршрутам, p50, p95, p99. Добавить web: время ответа SSR и ошибки (трейсы уже включены, данные есть в Tempo).
 
-**2. Server & Kubernetes.** Память узла и подов против лимитов (api 384 Mi, после включения трейсов 512 Mi; Alloy), OOMKilled и перезапуски подов, CPU, диск (Postgres растёт), swap. Сначала посмотреть готовые приложения Grafana Cloud (Kubernetes Monitoring, интеграция Linux node) и взять из них; не импортировать тяжёлые community-дашборды: на Free лимит 10 тыс. активных серий.
+**2. Server & Kubernetes.** Память узла и подов против лимитов (лимит api и web 512 Mi, Alloy), OOMKilled и перезапуски подов, CPU, диск (Postgres растёт), swap. Сначала посмотреть готовые приложения Grafana Cloud (Kubernetes Monitoring, интеграция Linux node) и взять из них; не импортировать тяжёлые community-дашборды: на Free лимит 10 тыс. активных серий.
 
 **3. Dependencies.** Блок на каждую зависимость:
 
@@ -148,9 +136,9 @@ Alloy (`infra/helm/monitoring/values.yaml`): коллектор `alloy-receiver`
 
 **5. Logs & Traces.** Уже в PR 72: ошибки в логах, последние предупреждения и ошибки, трейсы с ошибками `hsd-api`, последние трейсы `hsd-web`.
 
-### Каких метрик не хватало (сделано в PR `cc/obs-queue-metrics`, ждёт выката)
+### Каких метрик не хватало (сделано в PR 88, выкачено)
 
-Метрики добавлены в код и инфраструктуру, дашборды и алерты по ним делаются отдельным PR после выката и проверки на живых данных.
+Метрики добавлены в код и инфраструктуру и работают на проде. Дашборды `dependencies` и `business` и алерты по ним сделаны (PR 94).
 
 | Метрика                                                              | Метки                                                                                                                                          | Что показывает                                                                                                                                                                      |
 | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -175,37 +163,37 @@ Gauge'и очередей считаются в момент скрейпа `/me
 - сбор метрик RabbitMQ: порт 15692 (плагин Prometheus) уже открыт, нужна аннотация скрейпа `k8s.grafana.com/scrape` в `infra/helm/deps` (проверить по `infra/helm/deps/templates` и NetworkPolicy `allow-monitoring`, которая сейчас пускает 15692 из `monitoring`);
 - следить за лимитом Free (10 тыс. активных серий): после добавления метрик посмотреть число серий в Grafana Cloud.
 
-Порядок: сначала метрики (backend, devops), затем дашборды 2–4 в Terraform, затем проверка на живых данных. Алерты на очереди, платежи и «тишину» делаются вместе с этими метриками (отдельный пункт, в `rules.tf`).
+Порядок был такой: сначала метрики (backend, devops), затем дашборды и алерты по ним в Terraform, затем проверка на живых данных. Остаётся из дашбордов только пункты 1 и 2 таблицы выше.
 
-## Алерты (следующий этап)
+## Алерты
 
-Сейчас в `infra/terraform/alerts/rules.tf` 11 правил (доступность, 5xx, p95, поды, бэкап, диск, память узла, TLS) и один канал: письмо `email-owner` с группировкой по папке и `severity` (одна авария даёт одно письмо), повтор `critical` раз в 12 часов, `warning` и встроенные проверки Synthetic Monitoring раз в сутки (по анализу писем за 27.11–10.12 прежний повтор раз в 4 часа дал около 280 писем от четырёх правил). Прод выключается `terraform destroy` для экономии, поэтому в `infra/terraform/alerts` есть переключатель `prod_enabled` (пауза правил и mute timing для проверок Synthetic Monitoring на время простоя); порядок: `destroy` прода, затем `apply -var prod_enabled=false`; `apply` прода, затем (когда поды Ready) `apply` без переменной. Заведены ли правила в самой Grafana, проверяется в Alerting → Alert rules (папка `human-system-design (prod)`); применяются `terraform apply` в `infra/terraform/alerts`.
+Сейчас в `infra/terraform/alerts/rules.tf` 31 правило (по группам: api, kubernetes, logs, queues, business, uptime, node, limits) и два канала: письмо `email-owner` для всех (плюс Telegram для `critical`, см. ниже) с группировкой по папке и `severity` (одна авария даёт одно письмо), повтор `critical` раз в 12 часов, `warning` и встроенные проверки Synthetic Monitoring раз в сутки (по анализу писем за 27.11–10.12 прежний повтор раз в 4 часа дал около 280 писем от четырёх правил). Прод выключается `terraform destroy` для экономии, поэтому в `infra/terraform/alerts` есть переключатель `prod_enabled` (пауза правил и mute timing для проверок Synthetic Monitoring на время простоя); порядок: `destroy` прода, затем `apply -var prod_enabled=false`; `apply` прода, затем (когда поды Ready) `apply` без переменной. Заведены ли правила в самой Grafana, проверяется в Alerting → Alert rules (папка `human-system-design (prod)`); применяются `terraform apply` в `infra/terraform/alerts`.
 
 Сделано (PR `cc/alerts-runbooks`, 2026-12-10): `PodOOMKilled`, `PodMemoryNearLimit`, `PostgresVolumeAlmostFull`, `MetricsPipelineDown` (сторож на `up` kubelet, `no_data = Alerting`), `ApiErrorLogsSpike` (LogQL по `level >= 50`), аннотации `runbook_url` (на разделы `docs/runbooks.md`) и `dashboard_url` у api-алертов. Затем (PR `cc/alerts-queues-payments`): группа `queues` (`RabbitMQDown`, `RabbitMQNoConsumers`, `RabbitMQBacklog`, `QueueOldestJobTooOld`, `QueueJobsExhausted`) и группа `business` (`StripeWebhookEnqueueFailed`, `StripeWebhookInvalidSignature`, `PaymentsFailing`, `EmailSendFailing`, `SmsSendFailing`, `StripeWebhooksSilent`), дашборды `dependencies` и `business`. `StripeWebhooksSilent` выключено по умолчанию (`payments_silence_alert`), пока платежи не идут регулярно. Затем (PR `cc/alerts-telegram`): второй канал для `critical`, Telegram (`telegram-owner`). Затем (PR `cc/obs-limits-ssr-probes`): `WebSsrErrorLogs` (LogQL по логам контейнера `web`, группа `logs`), группа `limits` (`GrafanaCloudSeriesNearLimit`, `GrafanaCloudLogsNearLimit`, `GrafanaCloudTracesNearLimit`: 80% лимитов Free по метрикам источника `grafanacloud-usage`), дашборд `grafana-cloud-usage`, фильтр спанов проб k8s в Alloy `alloy-receiver`.
 
-Доработки api к этим алертам (2026-12-10): (1) автопереподключение к RabbitMQ: после обрыва или недоступного брокера при старте `RabbitMQConnection` повторяет подключение с паузой 5, 10, 20, 30 с (потолок 30 с, лог первой неудачи и каждой 10-й), `RabbitMQService` после каждого подключения заново объявляет обменники, очереди, биндинги и регистрирует консьюмеров; ручной `rollout restart` после `RabbitMQDown` и `RabbitMQNoConsumers` больше не нужен; (2) инициализация меток счётчиков нулём при старте (`BusinessMetrics.onModuleInit`, `QueueMetrics.onModuleInit`): `increase()` видит первое событие после рестарта для `bullmq_jobs_exhausted_total`, `stripe_webhook_events_total`, `payments_total`, `user_registrations_total`, `emails_total`, `sms_total`; +41 серия из закрытых списков меток (около 2,7 тыс. из 10 тыс. активных серий Free становятся примерно 2,74 тыс.).
+Доработки api к этим алертам (2026-12-10, PR 99): (1) автопереподключение к RabbitMQ: после обрыва или недоступного брокера при старте `RabbitMQConnection` повторяет подключение с паузой 5, 10, 20, 30 с (потолок 30 с, лог первой неудачи и каждой 10-й), `RabbitMQService` после каждого подключения заново объявляет обменники, очереди, биндинги и регистрирует консьюмеров; ручной `rollout restart` после `RabbitMQDown` и `RabbitMQNoConsumers` больше не нужен (проверено остановкой брокера на проде 2026-12-11, runbooks обновлены в PR 105); (2) инициализация меток счётчиков нулём при старте (`BusinessMetrics.onModuleInit`, `QueueMetrics.onModuleInit`): `increase()` видит первое событие после рестарта для `bullmq_jobs_exhausted_total`, `stripe_webhook_events_total`, `payments_total`, `user_registrations_total`, `emails_total`, `sms_total`; +41 серия из закрытых списков меток (около 2,7 тыс. из 10 тыс. активных серий Free становятся примерно 2,74 тыс.).
 
-Что добавить (по убыванию пользы; правила пишутся вместе с метриками из раздела про дашборды):
+Первоначальный список правил (всё из него сделано, оставлен для истории):
 
-- Очередь застряла: глубина и возраст самой старой задачи в `email-queue`, `pdf-queue`, `payment-queue`.
-- Платежи и Stripe: доля ошибок вебхуков; «тишина» (нет успешных платежей N часов в рабочее время, порог подобрать по реальному трафику).
-- OOMKilled и память api близка к лимиту (`container_memory_working_set_bytes` против limit), в том числе после поднятия лимита до 512 Mi.
-- Заполнение тома Postgres (PVC, `kubelet_volume_stats_*`), а не только корня узла.
-- Всплеск ошибок в логах (LogQL по `level >= 50`) после включения JSON-логов.
+- ~~Очередь застряла~~ сделано (`queues`): глубина и возраст самой старой задачи в `email-queue`, `pdf-queue`, `payment-queue`.
+- ~~Платежи и Stripe~~ сделано (`business`): доля ошибок вебхуков; «тишина» (нет успешных платежей N часов в рабочее время, порог подобрать по реальному трафику).
+- ~~OOMKilled и память близка к лимиту~~ сделано (`PodOOMKilled`, `PodMemoryNearLimit`).
+- ~~Заполнение тома Postgres~~ сделано (`PostgresVolumeAlmostFull`).
+- ~~Всплеск ошибок в логах~~ сделано (`ApiErrorLogsSpike`).
 - Ошибки SSR в web: сделано (`WebSsrErrorLogs`, по логам: у web нет `/metrics`, а строк в логах мало, каждая значима).
-- «Сторож» мониторинга: алерт на пропажу данных Alloy (`absent(...)` или `up == 0`), потому что правила с `no_data = OK` при пустом ответе молчат; сейчас пропажу ловит только `ApiDown`.
+- ~~«Сторож» мониторинга~~ сделано (`MetricsPipelineDown`, `no_data = Alerting`).
 - Лимиты Free: сделано (`limits`, см. «Контроль лимитов Free»).
 
 Доставка и качество алертов:
 
 - ~~Для `critical` добавить второй канал~~ Сделано: Telegram (`telegram-owner` в `contact.tf`). `critical` уходит и на email, и в Telegram (два соседних маршрута по метке `severity`, первый с `continue = true`), `warning` и Synthetic Monitoring только на email; при `prod_enabled = false` Telegram глушится `prod-off`. Токен бота и chat_id вводит человек (`TF_VAR_telegram_bot_token`, `TF_VAR_telegram_chat_id`), в git их нет; порядок настройки в `infra/terraform/alerts/README.md`.
-- В каждый алерт добавить аннотации `dashboard` (ссылка на дашборд) и `runbook` (ссылка на раздел `docs/runbooks.md`). Для этого расширить `dynamic "rule"` в `rules.tf` полем `annotations` из `locals`.
-- Один раз проверить доставку: кнопка Test на контакте и учебный сбой (убить под api, убедиться, что письмо и push пришли и что после восстановления пришло «resolved»).
+- ~~Аннотации `dashboard_url` и `runbook_url` в алертах~~ сделано (PR 86).
+- Один раз проверить доставку: кнопка Test на контактах (Telegram настроен и работает) и учебный сбой (убить под api, убедиться, что письмо и Telegram пришли и что после восстановления пришло «resolved»). **Открыто:** учебный сбой в git и доках не зафиксирован.
 - Правило качества: алерт должен быть срочным, действенным и понятным; если на него нечего ответить, это панель дашборда, а не алерт.
 
 ## Runbooks
 
-Файл `docs/runbooks.md` создан (раздел на каждый из 31 алерт, заголовок равен имени алерта, ссылка идёт в аннотацию `runbook_url`): по разделу на алерт, 5–10 строк. Что означает, как проверить (дашборд, команда `kubectl`, запрос в Loki/Tempo), типичные причины, что делать, когда эскалировать (для проекта с одним владельцем: когда откатывать релиз). Начать с критичных: `ApiDown`, `ApiHighErrorRate`, `SiteDown`, `PostgresBackupStale`, `PodRestartingOften`, очереди, платежи. Ссылки на разделы идут в аннотацию `runbook`.
+Файл `docs/runbooks.md` готов: раздел на каждый из 31 алерт, заголовок равен имени алерта, ссылка идёт в аннотацию `runbook_url`. В разделе: что означает алерт, как проверить (дашборд, команда `kubectl`, запрос в Loki/Tempo), типичные причины, что делать, когда эскалировать (для проекта с одним владельцем: когда откатывать релиз). При добавлении правила в `rules.tf` добавляйте и раздел в runbooks.
 
 ## Контроль лимитов Free
 
@@ -231,7 +219,7 @@ Gauge'и очередей считаются в момент скрейпа `/me
 
 Sentry или аналог для исключений в api и web: стектрейсы, группировка, релизы. Дополняет Grafana (логи и трейсы), не заменяет её. Решение отдельное (ещё один сервис, ключи, политика PII), в этот план не входит, пока пользователь не решит.
 
-## Вне объёма (следующие этапы)
+## Вне объёма (по необходимости)
 
 BullMQ-спаны и контекст через очереди; логи web в JSON; тюнинг сэмплинга трейсов после недели работы; браузерный RUM (Grafana Faro); трейсинг Traefik; алерты по логам и spanmetrics; exemplars метрик; tail-based сэмплинг; локальный стек в docker-compose; `traceId` в теле ошибок API (меняет контракт web↔api).
 

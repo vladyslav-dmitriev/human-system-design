@@ -8,6 +8,8 @@
 
 ## Статус на 2026-11-21
 
+Обновление 2026-12-11: пункт про Dockerfile web и helm-чарт закрыт (фазы 1-2 `docs/k8s-deploy.md`), прод работает на k3s. Остальные открытые пункты ниже проверены по коду и актуальны.
+
 Ветка `cc/qa-fixes`, три волны исправлений:
 
 | Коммит    | Что                                                                                                                                                                                                                                                                               |
@@ -40,8 +42,8 @@
 
 ## Не проверено (нужен живой стек)
 
-- **P1. Playwright (L3) после исправлений не запускался.** Спеки обновлены под новый поток (OTP-шаг, `otpChallenge`, скрытые forgot-password и OAuth, `callbackUrl`, выход после смены email/пароля/2FA, checkout по кнопке) и проходят typecheck, но с `test.fixme` сняты только по коду. Прогнать весь набор на стеке, logout — несколько повторов.
-- Сборка prod-образа api (`docker build --target prod`), `docker-smoke` и `api-e2e` в CI, `nginx -t` для портов 80 и 8080, `docker compose config`, `actionlint`, `helm lint` (ключ `commonConfiguration` у bitnami redis 27.0.14 взят по памяти).
+- **P1. Playwright (L3) в CI не запускается.** Полный набор прошёл на minikube (2026-11-22, 78 из 78, см. `docs/k8s-deploy.md`), но стабильного прогона в CI и на compose нет. Спеки обновлены под новый поток (OTP-шаг, `otpChallenge`, скрытые forgot-password и OAuth, `callbackUrl`, выход после смены email/пароля/2FA, checkout по кнопке) и проходят typecheck, но с `test.fixme` сняты только по коду. Прогнать весь набор на стеке, logout — несколько повторов.
+- `nginx -t` для портов 80 и 8080, `docker compose config`, `actionlint`. Сборка prod-образов, `docker-smoke`, `api-e2e` и `helm lint` теперь идут в CI (`ci.yml`, `docker.yml`, `helm.yml`), образы работают в проде.
 - Живые интеграции: S3, Twilio (SMS-2FA), Stripe (оплата, вебхуки через очередь), SendGrid/Resend, RabbitMQ. Всё проверено только на моках и fake Redis.
 - Black-box тесты api (`API_E2E_URL`) и exploratory (L4) повторно не проходились.
 - CORS для `POST /billing/checkout` из браузера (теперь вызывается клиентом с cookie).
@@ -64,14 +66,9 @@
 - **Нужно:** `tokenVersion` в таблице пользователя (миграция) с кэшем в Redis; отзыв при смене роли.
 - **Кому:** backend.
 
-### P2. Нет Dockerfile для web; helm-чарт `infra/helm/app` — заготовка nginx [L5-infra]
-
-- **Нужно:** `output: "standalone"` в `next.config`, `apps/web/Dockerfile`, web в matrix `docker.yml`; чарт приложения (api и web, `securityContext`, секреты, порт 8080 у nginx-образа, security-заголовки в ingress).
-- **Кому:** devops, frontend.
-
 ### P2. CSP только в режиме Report-Only [L5-security]
 
-- **Где:** `nginx/snippets/csp-report-only.inc`; в боевом режиме действует только `frame-ancestors`.
+- **Где:** `nginx/snippets/csp-report-only.inc` и `ingress.headers.cspReportOnly` в `infra/helm/app` (уже продублирован в ingress, но тоже Report-Only); в боевом режиме действует только `frame-ancestors`.
 - **Нужно:** собрать нарушения, перевести в `Content-Security-Policy`; продублировать в ingress.
 - **Кому:** devops, frontend.
 
