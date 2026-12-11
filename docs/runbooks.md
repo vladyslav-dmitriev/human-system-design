@@ -163,14 +163,14 @@ p95 времени ответа выше 1 секунды 10 минут.
 1. `kubectl -n app get pod rabbitmq-0` и `kubectl -n app logs rabbitmq-0 --previous`.
 2. CrashLoopBackOff с `Cookie file /var/lib/rabbitmq/.erlang.cookie must be accessible by owner only`: права cookie; исправляет init-контейнер `fix-cookie-perms` в `infra/helm/deps/templates/rabbitmq.yaml`. Если он есть и под всё равно падает, удалить под (`kubectl -n app delete pod rabbitmq-0`), данные на PVC сохранятся.
 3. OOMKilled: смотреть `PodOOMKilled` и память процесса на дашборде Dependencies (лимит пода 512 Mi). Диск: `PostgresVolumeAlmostFull` покажет и том RabbitMQ.
-4. **После того как RabbitMQ снова Ready, перезапустить api**: `kubectl -n app rollout restart deployment/app-api`. Если api стартовал без брокера, он пишет «RabbitMQ недоступен, приложение продолжает работу» и сам не переподключается (см. `RabbitMQNoConsumers`).
+4. api переподключается к брокеру сам (повторы с паузой 5 до 30 секунд, после этого в логах «RabbitMQ восстановлен…», проверено на проде 2026-12-11). Если через минуту после Ready брокера консьюмеров всё нет (`rabbitmq_consumers` = 0, см. `RabbitMQNoConsumers`), перезапустить api: `kubectl -n app rollout restart deployment/app-api`.
 
 ## RabbitMQNoConsumers
 
 В RabbitMQ нет ни одного консьюмера больше 5 минут (`rabbitmq_consumers` = 0), хотя сам брокер жив. Письма и события из очередей не обрабатываются.
 
-1. Логи api: `kubectl -n app logs deploy/app-api | grep -i rabbit`. Строки «RabbitMQ недоступен» или `ENOTFOUND rabbitmq` при старте значат, что api поднялся раньше брокера.
-2. Перезапустить api: `kubectl -n app rollout restart deployment/app-api`. После этого в логах должно быть «Консьюмер запущен для ...».
+1. Логи api: `kubectl -n app logs deploy/app-api | grep -i rabbit`. Строки «Связь с RabbitMQ потеряна» и «не удалось подключиться (попытка N)» значат, что api ждёт брокер и повторяет подключение сам; «RabbitMQ восстановлен…» значит, что консьюмеры снова зарегистрированы.
+2. Попыток нет, а консьюмеров нет: перезапустить api, `kubectl -n app rollout restart deployment/app-api`. После этого в логах должно быть «Консьюмер запущен для ...».
 3. Консьюмеры были и пропали без рестарта api: смотреть обрыв соединения в логах RabbitMQ и подключения на дашборде Dependencies.
 
 ## RabbitMQBacklog
