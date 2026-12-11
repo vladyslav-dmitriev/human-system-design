@@ -1,9 +1,19 @@
 import { Injectable } from '@nestjs/common';
-import client from 'prom-client';
+import client, { type OpenMetricsContentType } from 'prom-client';
+
+// Тип выставляем до регистрации метрик: гистограмма с exemplars требует OpenMetrics-реестр
+const createOpenMetricsRegistry = () => {
+  const register = new client.Registry<OpenMetricsContentType>();
+  register.setContentType(client.Registry.OPENMETRICS_CONTENT_TYPE);
+
+  return register;
+};
 
 @Injectable()
 export class MetricsService {
-  public readonly register = new client.Registry();
+  // OpenMetrics: только в нём есть exemplars (traceId у бакетов гистограммы задержки HTTP).
+  // В этом формате счётчик обязан оканчиваться на _total, поэтому все счётчики названы с _total.
+  public readonly register = createOpenMetricsRegistry();
 
   // ====== DEFAULT METRICS ======
   constructor() {
@@ -26,11 +36,14 @@ export class MetricsService {
     labelNames: ['method', 'route', 'status'],
     buckets: [0.01, 0.05, 0.1, 0.3, 0.5, 1, 2, 5],
     registers: [this.register],
+    // trace_id запроса у бакета: из панели задержки в Grafana открывается трейс (docs/observability.md)
+    enableExemplars: true,
   });
 
   // ====== REDIS ======
   public redisCacheHitsMisses = new client.Counter({
-    name: 'redis_cache_hits_misses',
+    // До перехода на OpenMetrics назывался redis_cache_hits_misses
+    name: 'redis_cache_hits_misses_total',
     help: 'Redis cache hits/misses',
     labelNames: ['result'],
     registers: [this.register],
