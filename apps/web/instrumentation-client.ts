@@ -5,6 +5,9 @@
  * tunnel: true: события уходят не в *.ingest.de.sentry.io, а на свой сервер по пути из хэша DSN
  * (вида /k3x9q2a), сервер Next пересылает их в Sentry (serveTunnelIntegration в sentry.server.config.ts).
  * Так их не режут блокировщики рекламы.
+ *
+ * Grafana Faro (Web Vitals реальных пользователей): только при NEXT_PUBLIC_FARO_URL,
+ * модуль грузится отдельным чанком. Подробности: shared/lib/faro.ts, docs/observability.md.
  */
 import * as Sentry from "@sentry/nextjs";
 import { config as zodConfig } from "zod";
@@ -38,4 +41,12 @@ if (SENTRY_DSN) {
     ],
     ...SENTRY_REPLAY_SAMPLE_RATES,
   });
+}
+
+if (process.env.NEXT_PUBLIC_FARO_URL) {
+  void import("@/shared/lib/faro")
+    .then(({ initFaro }) => initFaro())
+    .catch(() => {
+      // RUM не должен ломать страницу
+    });
 }
