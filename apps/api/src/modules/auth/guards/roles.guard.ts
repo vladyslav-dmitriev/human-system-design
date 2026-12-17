@@ -29,7 +29,7 @@ export class RolesGuard implements CanActivate {
 
     if (!hasRole) {
       throw new ForbiddenException(
-        'У вас недостаточно прав для выполнения этой операции',
+        'Insufficient permissions for this operation',
       );
     }
 
