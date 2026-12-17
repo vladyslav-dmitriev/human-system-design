@@ -20,7 +20,6 @@
       "Write(./**/.env)",
       "Write(./**/.env.local)",
       "Write(./**/.env.production)",
-      "Edit(./apps/api/src/prisma/generated/**)",
       "Bash(rm -rf:*)",
       "Bash(git push --force:*)",
       "Bash(git push -f:*)",
