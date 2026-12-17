@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { apiFetch } from "@/shared/lib/api-client";
 import React, { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -101,12 +102,13 @@ export function TodoImageUpload({
       {/* Маленькое превью выбранной картинки */}
       {previewUrl && (
         <div className="relative w-full h-40 rounded-lg overflow-hidden border bg-muted">
-          {/* blob: URL локального превью, next/image его не оптимизирует */}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
+          {/* blob: URL локального превью: оптимизатору он недоступен, поэтому unoptimized */}
+          <Image
             src={previewUrl}
             alt={t("todo_preview_alt")}
-            className="object-cover w-full h-full"
+            fill
+            unoptimized
+            className="object-cover"
           />
         </div>
       )}
