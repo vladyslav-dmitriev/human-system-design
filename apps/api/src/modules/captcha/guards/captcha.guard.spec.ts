@@ -5,13 +5,40 @@ import { CaptchaGuard } from './captcha.guard';
 const ctx = (request: Record<string, unknown>) =>
   ({
     switchToHttp: () => ({ getRequest: () => request }),
+    getHandler: () => undefined,
+    getClass: () => undefined,
   }) as unknown as ExecutionContext;
 
 describe('CaptchaGuard', () => {
   const captchaService = { verify: jest.fn() };
-  const guard = new CaptchaGuard(captchaService as never);
+  const reflector = { getAllAndOverride: jest.fn() };
+  const guard = new CaptchaGuard(captchaService as never, reflector as never);
 
-  beforeEach(() => captchaService.verify.mockReset());
+  beforeEach(() => {
+    captchaService.verify.mockReset();
+    reflector.getAllAndOverride.mockReset().mockReturnValue('login');
+  });
+
+  it('fails loudly when the route has no @Captcha(action)', async () => {
+    reflector.getAllAndOverride.mockReturnValue(undefined);
+
+    await expect(
+      guard.canActivate(ctx({ body: { captchaToken: 't' }, headers: {} })),
+    ).rejects.toThrow('CaptchaGuard requires @Captcha(action)');
+    expect(captchaService.verify).not.toHaveBeenCalled();
+  });
+
+  it('passes the route action to the service', async () => {
+    reflector.getAllAndOverride.mockReturnValue('register');
+    captchaService.verify.mockResolvedValue(true);
+
+    await guard.canActivate(ctx({ body: { captchaToken: 't' }, headers: {} }));
+
+    expect(captchaService.verify).toHaveBeenCalledWith('t', {
+      action: 'register',
+      remoteIp: undefined,
+    });
+  });
 
   it('rejects when no token is provided and does not call the service', async () => {
     await expect(
@@ -34,7 +61,10 @@ describe('CaptchaGuard', () => {
         ctx({ body: { captchaToken: 'b' }, headers: {}, ip: '9.9.9.9' }),
       ),
     ).resolves.toBe(true);
-    expect(captchaService.verify).toHaveBeenCalledWith('b', '9.9.9.9');
+    expect(captchaService.verify).toHaveBeenCalledWith('b', {
+      action: 'login',
+      remoteIp: '9.9.9.9',
+    });
   });
 
   it('accepts the x-captcha-token header', async () => {
@@ -44,7 +74,10 @@ describe('CaptchaGuard', () => {
       ctx({ body: {}, headers: { 'x-captcha-token': 'h' } }),
     );
 
-    expect(captchaService.verify).toHaveBeenCalledWith('h', undefined);
+    expect(captchaService.verify).toHaveBeenCalledWith('h', {
+      action: 'login',
+      remoteIp: undefined,
+    });
   });
 
   it('uses the first value of a repeated header', async () => {
@@ -54,7 +87,10 @@ describe('CaptchaGuard', () => {
       ctx({ body: {}, headers: { 'x-captcha-token': ['h1', 'h2'] } }),
     );
 
-    expect(captchaService.verify).toHaveBeenCalledWith('h1', undefined);
+    expect(captchaService.verify).toHaveBeenCalledWith('h1', {
+      action: 'login',
+      remoteIp: undefined,
+    });
   });
 
   it('prefers the body token over the header', async () => {
@@ -67,7 +103,10 @@ describe('CaptchaGuard', () => {
       }),
     );
 
-    expect(captchaService.verify).toHaveBeenCalledWith('body', undefined);
+    expect(captchaService.verify).toHaveBeenCalledWith('body', {
+      action: 'login',
+      remoteIp: undefined,
+    });
   });
 
   it('rejects an invalid token', async () => {
