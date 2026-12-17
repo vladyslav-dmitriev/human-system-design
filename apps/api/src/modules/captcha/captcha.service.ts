@@ -2,13 +2,14 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 const THRESHOLD = 0.5;
+const DEFAULT_VERIFY_URL = 'https://www.google.com/recaptcha/api/siteverify';
 
 @Injectable()
 export class CaptchaService {
   private readonly logger = new Logger(CaptchaService.name);
   private readonly GOOGLE_CAPTCHA_SECRET_KEY: string;
-  private readonly VERIFY_URL =
-    'https://www.google.com/recaptcha/api/siteverify';
+  /** Подмена только для Playwright в CI (заглушка siteverify); в production запрещена схемой env. */
+  private readonly VERIFY_URL: string;
 
   constructor(
     @Inject(ConfigService) private readonly configService: ConfigService,
@@ -20,6 +21,9 @@ export class CaptchaService {
     }
 
     this.GOOGLE_CAPTCHA_SECRET_KEY = apiKey;
+    this.VERIFY_URL =
+      this.configService.get<string>('GOOGLE_CAPTCHA_VERIFY_URL') ||
+      DEFAULT_VERIFY_URL;
   }
 
   async verify(captchaToken: string, remoteIp?: string): Promise<boolean> {

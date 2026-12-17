@@ -1,0 +1,231 @@
+name: E2E (Playwright)
+
+# Полный набор Playwright (packages/e2e) на одноразовом стеке прямо на раннере:
+# Postgres, Redis, RabbitMQ (services) + собранные api и web + nginx из репозитория
+# (тот же шаблон, что в docker-compose) на http://myapp.local.
+#
+# Внешние сервисы не нужны:
+# - reCAPTCHA подменена: браузер получает заглушку api.js (E2E_STUB_CAPTCHA, packages/e2e/base.ts),
+#   api проверяет токен у заглушки siteverify (GOOGLE_CAPTCHA_VERIFY_URL, packages/e2e/ci/captcha-stub.mjs);
+# - SMS: SMS_DEV_MOCK=true (код 123456);
+# - общий тестовый пользователь создаётся в setup-проекте (E2E_CREATE_USER), логин и пароль генерируются здесь;
+# - Stripe: при секрете E2E_STRIPE_SECRET_KEY (тестовый ключ sk_test_...) идут и спеки оплаты,
+#   без него они пропускаются (E2E_SKIP_STRIPE).
+# Отчёт Playwright (html, трейсы ретраев) и логи api/web/nginx — артефактом.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "apps/**"
+      - "packages/**"
+      - "nginx/**"
+      - "pnpm-lock.yaml"
+      - ".github/workflows/e2e.yml"
+
+  schedule:
+    - cron: "30 2 * * *"
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  playwright:
+    name: Playwright on a local stack
+
+    runs-on: ubuntu-latest
+
+    timeout-minutes: 60
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: e2e
+          POSTGRES_PASSWORD: e2e
+          POSTGRES_DB: e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U e2e -d e2e"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+      rabbitmq:
+        image: rabbitmq:3.13-alpine
+        ports:
+          - 5672:5672
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
+    # Значения ниже одноразовые, только для этого стека (не секреты)
+    env:
+      # api (NODE_ENV=test задаётся при запуске api: next build требует стандартный NODE_ENV)
+      SERVER_PORT: "3001"
+      CLIENT_URL: http://myapp.local
+      DATABASE_URL: postgresql://e2e:e2e@localhost:5432/e2e
+      REDIS_URL: redis://localhost:6379
+      REDIS_PORT: "6379"
+      RABBITMQ_URL: amqp://guest:guest@localhost:5672
+      JWT_SECRET: e2e-only-jwt-secret-0123456789-0123456789
+      AUTH_SECRET: e2e-only-auth-secret-0123456789-0123456789
+      STRIPE_WEBHOOK_SECRET: whsec_e2e_placeholder
+      AWS_REGION: eu-central-1
+      AWS_ACCESS_KEY_ID: e2e-placeholder
+      AWS_SECRET_ACCESS_KEY: e2e-placeholder
+      AWS_S3_BUCKET_NAME: e2e-placeholder
+      EMAIL_PROVIDER: sendgrid
+      EMAIL_FROM: e2e@example.test
+      EMAIL_VERIFICATION_SECRET: e2e-only-email-verification-secret-0123456789
+      INTERNAL_API_SECRET: e2e-only-internal-api-secret-0123456789-0123
+      SENDGRID_API_KEY: SG.e2e-placeholder
+      RESEND_API_KEY: re_e2e_placeholder
+      TWILIO_SID: ACe2e0000000000000000000000000000
+      TWILIO_AUTH_TOKEN: e2e-placeholder
+      TWILIO_VERIFY_SERVICE_SID: VAe2e0000000000000000000000000000
+      SMS_DEV_MOCK: "true"
+      GOOGLE_CAPTCHA_SECRET_KEY: e2e-placeholder
+      GOOGLE_CAPTCHA_VERIFY_URL: http://127.0.0.1:9999/siteverify
+      # web (NEXT_PUBLIC_* инлайнятся при сборке)
+      NEXT_PUBLIC_API_CLIENT_URL: http://myapp.local/api
+      NEXT_PUBLIC_API_SERVER_URL: http://127.0.0.1:3001
+      NEXT_PUBLIC_GOOGLE_CAPTCHA_PUBLIC_KEY: e2e-stub-site-key
+      NEXT_PUBLIC_STRIPE_PUBLIC_KEY: ${{ vars.E2E_STRIPE_PUBLIC_KEY }}
+      NEXT_TELEMETRY_DISABLED: "1"
+      AUTH_TRUST_HOST: "true"
+      # Playwright
+      CI: "true"
+      E2E_BASE_URL: http://myapp.local
+      E2E_STUB_CAPTCHA: "true"
+      E2E_CREATE_USER: "true"
+      E2E_USER_EMAIL: e2e-shared-${{ github.run_id }}-${{ github.run_attempt }}@example.test
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Test user password and Stripe mode
+        env:
+          STRIPE_TEST_KEY: ${{ secrets.E2E_STRIPE_SECRET_KEY }}
+        run: |
+          password="E2e-$(openssl rand -hex 16)-1!"
+          echo "::add-mask::$password"
+          echo "E2E_USER_PASSWORD=$password" >> "$GITHUB_ENV"
+          if [ -n "$STRIPE_TEST_KEY" ]; then
+            case "$STRIPE_TEST_KEY" in
+              sk_test_*) ;;
+              *) echo "E2E_STRIPE_SECRET_KEY must be a Stripe TEST key (sk_test_...)"; exit 1 ;;
+            esac
+            echo "STRIPE_SECRET_KEY=$STRIPE_TEST_KEY" >> "$GITHUB_ENV"
+            echo "E2E_SKIP_STRIPE=false" >> "$GITHUB_ENV"
+          else
+            echo "No E2E_STRIPE_SECRET_KEY secret: Stripe specs are skipped"
+            echo "STRIPE_SECRET_KEY=sk_test_e2e_placeholder" >> "$GITHUB_ENV"
+            echo "E2E_SKIP_STRIPE=true" >> "$GITHUB_ENV"
+          fi
+
+      - name: Generate Prisma Client
+        run: pnpm --filter api prisma:generate
+
+      - name: Apply migrations
+        run: pnpm --filter api exec prisma migrate deploy
+
+      - name: Build api and web
+        run: |
+          pnpm --filter api build
+          pnpm --filter web build
+
+      - name: Install Playwright browser
+        run: pnpm --filter e2e exec playwright install --with-deps chromium
+
+      - name: Start captcha stub, api and web
+        run: |
+          echo "127.0.0.1 myapp.local" | sudo tee -a /etc/hosts
+          nohup node packages/e2e/ci/captcha-stub.mjs > captcha-stub.log 2>&1 &
+          # test, а не production: SMS_DEV_MOCK и GOOGLE_CAPTCHA_VERIFY_URL в production запрещены
+          env NODE_ENV=test nohup pnpm --filter api start:prod > api.log 2>&1 &
+
+          # web: standalone-сервер, как в Docker-образе (статика рядом с server.js)
+          cp -r apps/web/.next/static apps/web/.next/standalone/apps/web/.next/static
+          cp -r apps/web/public apps/web/.next/standalone/apps/web/public
+          (cd apps/web/.next/standalone && NODE_ENV=production PORT=3000 HOSTNAME=127.0.0.1 \
+            nohup node apps/web/server.js > "$GITHUB_WORKSPACE/web.log" 2>&1 &)
+
+          wait_for() {
+            for _ in $(seq 1 60); do
+              if curl -fsS -o /dev/null "$1"; then echo "$1 is up"; return 0; fi
+              sleep 2
+            done
+            echo "$1 did not come up"; return 1
+          }
+          wait_for http://127.0.0.1:3001/health || { cat api.log; exit 1; }
+          wait_for http://127.0.0.1:3000/en/login || { cat web.log; exit 1; }
+
+      - name: Start nginx (repository config)
+        run: |
+          docker run -d --name nginx --network host \
+            --add-host web:127.0.0.1 --add-host api:127.0.0.1 \
+            -e NGINX_PORT=80 \
+            -v "$PWD/nginx/snippets:/etc/nginx/snippets:ro" \
+            -v "$PWD/nginx/templates:/etc/nginx/templates:ro" \
+            nginx:1.31-alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae
+          for _ in $(seq 1 30); do
+            if curl -fsS -o /dev/null http://myapp.local/healthz && \
+               curl -fsS -o /dev/null http://myapp.local/en/login; then
+              echo "nginx is up"; exit 0
+            fi
+            sleep 2
+          done
+          docker logs nginx; exit 1
+
+      - name: Run Playwright
+        working-directory: packages/e2e
+        run: pnpm exec playwright test
+
+      - name: Collect stack logs
+        if: always()
+        run: |
+          mkdir -p e2e-logs
+          cp api.log web.log captcha-stub.log e2e-logs/ 2>/dev/null || true
+          docker logs nginx > e2e-logs/nginx.log 2>&1 || true
+
+      - name: Upload Playwright report and logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: playwright-report-${{ github.run_attempt }}
+          path: |
+            packages/e2e/playwright-report/
+            packages/e2e/test-results/
+            e2e-logs/
+          retention-days: 14

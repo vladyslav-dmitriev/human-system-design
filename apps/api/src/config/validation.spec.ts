@@ -64,6 +64,42 @@ describe('env validation', () => {
     });
   });
 
+  describe('GOOGLE_CAPTCHA_VERIFY_URL', () => {
+    it('is allowed outside production (CI stub)', () => {
+      expect(
+        validate({
+          ...base,
+          NODE_ENV: 'test',
+          GOOGLE_CAPTCHA_VERIFY_URL: 'http://127.0.0.1:9999/siteverify',
+        }).error,
+      ).toBeUndefined();
+    });
+
+    it('is forbidden in production', () => {
+      const { error } = validate({
+        ...base,
+        NODE_ENV: 'production',
+        EMAIL_FROM: 'a@b.dev',
+        INTERNAL_API_SECRET: SECRET,
+        GOOGLE_CAPTCHA_VERIFY_URL: 'http://evil.example/siteverify',
+      });
+
+      expect(error?.message).toContain('GOOGLE_CAPTCHA_VERIFY_URL');
+    });
+
+    it('empty in production is fine', () => {
+      expect(
+        validate({
+          ...base,
+          NODE_ENV: 'production',
+          EMAIL_FROM: 'a@b.dev',
+          INTERNAL_API_SECRET: SECRET,
+          GOOGLE_CAPTCHA_VERIFY_URL: '',
+        }).error,
+      ).toBeUndefined();
+    });
+  });
+
   describe('SMS_DEV_MOCK', () => {
     it('is allowed in development', () => {
       const { error, value } = validate({

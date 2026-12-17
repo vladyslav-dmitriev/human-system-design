@@ -61,6 +61,16 @@ export const validationSchema = Joi.object({
   }),
   SMS_DAILY_LIMIT: Joi.number().integer().min(1).default(1000),
 
+  // reCAPTCHA: адрес siteverify подменяется только для Playwright в CI (заглушка), в production запрещён.
+  GOOGLE_CAPTCHA_VERIFY_URL: Joi.string()
+    .uri({ scheme: ['http', 'https'] })
+    .empty('')
+    .when('NODE_ENV', {
+      is: 'production',
+      then: Joi.forbidden(),
+      otherwise: Joi.optional(),
+    }),
+
   // Уровень логов (pino). Пусто = info (в тестах silent).
   LOG_LEVEL: Joi.string()
     .valid('fatal', 'error', 'warn', 'info', 'debug', 'trace')

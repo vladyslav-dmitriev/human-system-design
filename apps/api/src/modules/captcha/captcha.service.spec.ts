@@ -3,8 +3,16 @@ import { Logger } from '@nestjs/common';
 import { CaptchaService } from './captcha.service';
 
 describe('CaptchaService', () => {
-  const config = (value: string | undefined) =>
-    ({ get: jest.fn().mockReturnValue(value) }) as never;
+  const config = (value: string | undefined, verifyUrl?: string) =>
+    ({
+      get: jest.fn((key: string) =>
+        key === 'GOOGLE_CAPTCHA_SECRET_KEY'
+          ? value
+          : key === 'GOOGLE_CAPTCHA_VERIFY_URL'
+            ? verifyUrl
+            : undefined,
+      ),
+    }) as never;
 
   const fetchMock = jest.fn();
 
@@ -37,6 +45,17 @@ describe('CaptchaService', () => {
     expect(body.get('secret')).toBe('s3cret');
     expect(body.get('response')).toBe('tok');
     expect(body.get('remoteip')).toBe('1.2.3.4');
+  });
+
+  it('GOOGLE_CAPTCHA_VERIFY_URL replaces the endpoint (CI stub)', async () => {
+    respond({ success: true, score: 0.9 });
+    const service = new CaptchaService(
+      config('s3cret', 'http://127.0.0.1:9999/siteverify'),
+    );
+
+    await service.verify('tok');
+
+    expect(fetchMock.mock.calls[0][0]).toBe('http://127.0.0.1:9999/siteverify');
   });
 
   it.each([

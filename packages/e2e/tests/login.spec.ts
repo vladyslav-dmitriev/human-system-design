@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "../base";
 
 import { getE2eCredentials } from "../env";
 import { LOGIN_TEXT, LoginPage } from "../pages/login-page";
