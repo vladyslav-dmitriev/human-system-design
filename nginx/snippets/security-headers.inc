@@ -8,5 +8,5 @@ add_header X-Frame-Options "DENY" always;
 add_header Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(self)" always;
 # HSTS только если запрос пришёл по https (напрямую или через балансировщик): $hsts задан в default.conf
 add_header Strict-Transport-Security $hsts always;
-# frame-ancestors для всех ответов (api тоже); полная CSP для web в csp.inc
+# frame-ancestors для всех ответов (api тоже); полную CSP web с nonce ставит Next (apps/web/proxy.ts)
 add_header Content-Security-Policy "frame-ancestors 'none'" always;

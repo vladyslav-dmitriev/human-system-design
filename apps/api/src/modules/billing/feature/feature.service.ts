@@ -7,7 +7,15 @@ export class FeatureService {
     private readonly featureRepository: FeatureRepository,
   ) {}
 
-  async createUserFeature(userId: string, priceId: string) {
-    return this.featureRepository.createUserFeature(userId, priceId);
+  async createUserFeatureForPayment(
+    userId: string,
+    priceId: string,
+    paymentIntentId: string,
+  ) {
+    return this.featureRepository.createUserFeatureForPayment(
+      userId,
+      priceId,
+      paymentIntentId,
+    );
   }
 }

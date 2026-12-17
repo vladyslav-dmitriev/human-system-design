@@ -1,6 +1,7 @@
 export { RedisModule, REDIS_CLIENT } from './redis.module';
 export {
-  bumpSessionVersion,
-  getSessionVersion,
-  sessionVersionKey,
+  SessionVersionService,
+  TOKEN_VERSION_CACHE_TTL_SECONDS,
+  legacySessionVersionKey,
+  tokenVersionCacheKey,
 } from './session-version';

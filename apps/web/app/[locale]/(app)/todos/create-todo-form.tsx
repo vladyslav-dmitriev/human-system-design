@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { apiFetch } from "@/shared/lib/api-client";
 import React, { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -134,12 +135,13 @@ export function CreateTodoForm({ onTodoCreated }: TodoFormProps) {
       {/* Блок локального превью изображения */}
       {previewUrl && (
         <div className="relative w-full h-48 rounded-lg overflow-hidden border bg-muted group">
-          {/* blob: URL локального превью, next/image его не оптимизирует */}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
+          {/* blob: URL локального превью: оптимизатору он недоступен, поэтому unoptimized */}
+          <Image
             src={previewUrl}
             alt={t("todo_preview_alt")}
-            className="object-cover w-full h-full"
+            fill
+            unoptimized
+            className="object-cover"
           />
           <button
             type="button"

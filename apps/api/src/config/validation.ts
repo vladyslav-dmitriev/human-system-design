@@ -61,6 +61,10 @@ export const validationSchema = Joi.object({
   }),
   SMS_DAILY_LIMIT: Joi.number().integer().min(1).default(1000),
 
+  // reCAPTCHA v3: минимальный score и разрешённые hostname (через запятую).
+  // Пусто = хост из CLIENT_URL (сайт web, где получен токен).
+  CAPTCHA_MIN_SCORE: Joi.number().min(0).max(1).default(0.5),
+  CAPTCHA_ALLOWED_HOSTNAMES: Joi.string().empty('').optional(),
   // reCAPTCHA: адрес siteverify подменяется только для Playwright в CI (заглушка), в production запрещён.
   GOOGLE_CAPTCHA_VERIFY_URL: Joi.string()
     .uri({ scheme: ['http', 'https'] })

@@ -36,13 +36,30 @@ jobs:
       security-events: write
 
     steps:
+      # workflow_run.head_sha здесь не собранный коммит, а HEAD main на момент старта сборки
+      # (часто коммит `chore(deploy) [skip ci]` без образа). Сборка к этому моменту уже обновила
+      # тег в values-prod.yaml (job deploy-tag в docker.yml), поэтому берём его оттуда.
+      - name: Checkout main
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: main
+          persist-credentials: false
+          sparse-checkout: |
+            .github/actions
+            infra/helm/app/values-prod.yaml
+          sparse-checkout-cone-mode: false
+
+      - name: Resolve deployed API image tag
+        id: image
+        uses: ./.github/actions/deployed-image-tag
+
       - name: Scan API image (Trivy)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         env:
           TRIVY_USERNAME: ${{ github.actor }}
           TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
         with:
-          image-ref: ${{ env.REGISTRY }}/${{ env.IMAGE_NAMESPACE }}/${{ env.API_IMAGE }}:sha-${{ github.event.workflow_run.head_sha }}
+          image-ref: ${{ env.REGISTRY }}/${{ env.IMAGE_NAMESPACE }}/${{ env.API_IMAGE }}:${{ steps.image.outputs.tag }}
           format: table
           exit-code: 1
           ignore-unfixed: true
@@ -51,7 +68,7 @@ jobs:
       - name: Generate SBOM (API)
         uses: anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
         with:
-          image: ${{ env.REGISTRY }}/${{ env.IMAGE_NAMESPACE }}/${{ env.API_IMAGE }}:sha-${{ github.event.workflow_run.head_sha }}
+          image: ${{ env.REGISTRY }}/${{ env.IMAGE_NAMESPACE }}/${{ env.API_IMAGE }}:${{ steps.image.outputs.tag }}
           artifact-name: api-sbom.spdx.json
           registry-username: ${{ github.actor }}
           registry-password: ${{ secrets.GITHUB_TOKEN }}

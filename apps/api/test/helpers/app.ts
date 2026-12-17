@@ -12,7 +12,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 
 import { AllExceptionsFilter } from '../../src/common/filters';
 import { getTrustProxy } from '../../src/config/app.config';
-import { REDIS_CLIENT } from '../../src/modules/redis';
+import { REDIS_CLIENT, SessionVersionService } from '../../src/modules/redis';
 import { PrismaService } from '../../src/prisma/prisma.service';
 import { createFakeRedis } from './fake-redis';
 
@@ -35,7 +35,7 @@ export async function createTestApp(
 ): Promise<INestApplication> {
   process.env.AUTH_SECRET = TEST_AUTH_SECRET;
 
-  // AuthGuard сверяет sessionVersion с Redis: без своего Redis в тесте подставляем пустой fake (версия 0)
+  // AuthGuard сверяет sessionVersion с User.tokenVersion (кэш в Redis): без своего Redis в тесте подставляем пустой fake
   const hasRedis = (metadata.providers ?? []).some(
     (p) => (p as { provide?: unknown }).provide === REDIS_CLIENT,
   );
@@ -44,10 +44,16 @@ export async function createTestApp(
   const hasPrisma = (metadata.providers ?? []).some(
     (p) => (p as { provide?: unknown }).provide === PrismaService,
   );
+  const hasSessionVersions = (metadata.providers ?? []).some(
+    (p) =>
+      p === SessionVersionService ||
+      (p as { provide?: unknown }).provide === SessionVersionService,
+  );
   const moduleRef = await Test.createTestingModule({
     ...metadata,
     providers: [
       ...(metadata.providers ?? []),
+      ...(hasSessionVersions ? [] : [SessionVersionService]),
       ...(hasRedis
         ? []
         : [{ provide: REDIS_CLIENT, useValue: createFakeRedis() }]),
@@ -56,12 +62,7 @@ export async function createTestApp(
         : [
             {
               provide: PrismaService,
-              useValue: {
-                user: {
-                  findUnique: ({ where }: { where: { id: string } }) =>
-                    Promise.resolve({ id: where.id }),
-                },
-              },
+              useValue: createFakeUserTable(),
             },
           ]),
     ],
@@ -89,6 +90,43 @@ export async function createTestApp(
   await app.init();
 
   return app;
+}
+
+/**
+ * Таблица User для AuthGuard и SessionVersionService: «существуют все»,
+ * tokenVersion по умолчанию 0, `tokenVersions` можно читать и менять из теста.
+ */
+export function createFakeUserTable() {
+  const tokenVersions = new Map<string, number>();
+
+  return {
+    tokenVersions,
+    user: {
+      findUnique: ({ where }: { where: { id: string } }) =>
+        Promise.resolve({
+          id: where.id,
+          tokenVersion: tokenVersions.get(where.id) ?? 0,
+        }),
+      update: ({ where }: { where: { id: string } }) => {
+        const tokenVersion = (tokenVersions.get(where.id) ?? 0) + 1;
+
+        tokenVersions.set(where.id, tokenVersion);
+
+        return Promise.resolve({ id: where.id, tokenVersion });
+      },
+      updateMany: ({
+        where,
+        data,
+      }: {
+        where: { id: string };
+        data: { tokenVersion: number };
+      }) => {
+        tokenVersions.set(where.id, data.tokenVersion);
+
+        return Promise.resolve({ count: 1 });
+      },
+    },
+  };
 }
 
 const COOKIE_NAME = 'authjs.session-token';

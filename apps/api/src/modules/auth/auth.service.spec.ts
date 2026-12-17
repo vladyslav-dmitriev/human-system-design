@@ -13,7 +13,7 @@ jest.mock('../sender/sms', () => ({ SmsService: class SmsService {} }));
 jest.mock('../user', () => ({ UserRepository: class UserRepository {} }));
 jest.mock('../redis', () => ({
   REDIS_CLIENT: 'REDIS_CLIENT',
-  ...jest.requireActual('../redis/session-version'),
+  SessionVersionService: class {},
 }));
 jest.mock('./auth.repository', () => ({
   AuthRepository: class AuthRepository {},
@@ -73,6 +73,18 @@ describe('AuthService', () => {
   const emailVerification = { createToken: jest.fn() };
   const smsService = { sendSmsCode: jest.fn(), verifySmsCode: jest.fn() };
 
+  /** User.tokenVersion по userId. */
+  const versions = new Map<string, number>();
+  const sessionVersions = {
+    get: async (userId: string) => versions.get(userId) ?? 0,
+    bump: async (userId: string) => {
+      const next = (versions.get(userId) ?? 0) + 1;
+
+      versions.set(userId, next);
+
+      return next;
+    },
+  };
   let redis: ReturnType<typeof createFakeRedis>;
   let service: AuthService;
   let passwordHash: string;
@@ -84,6 +96,7 @@ describe('AuthService', () => {
   beforeEach(() => {
     jest.resetAllMocks();
     redis = createFakeRedis();
+    versions.clear();
     emailVerification.createToken.mockReturnValue('signed-token');
     service = new AuthService(
       authRepository as never,
@@ -92,6 +105,7 @@ describe('AuthService', () => {
       emailVerification as never,
       smsService as never,
       redis as never,
+      sessionVersions as never,
     );
   });
 
@@ -361,11 +375,11 @@ describe('AuthService', () => {
       expect(authRepository.getUserLoginById).toHaveBeenCalledWith('u1');
     });
 
-    it('returns the current sessionVersion from Redis (session-version:<userId>)', async () => {
+    it('returns the current User.tokenVersion as sessionVersion', async () => {
       const loginTicket = await issue();
 
       authRepository.getUserLoginById.mockResolvedValue(loginUser());
-      redis.store.set('session-version:u1', '4');
+      versions.set('u1', 4);
 
       const { user } = await service.validate({ loginTicket });
 
@@ -612,12 +626,12 @@ describe('AuthService', () => {
   });
 
   describe('logout', () => {
-    it('increments session-version:<userId> and returns success', async () => {
+    it('increments User.tokenVersion and returns success', async () => {
       await expect(service.logout('u1')).resolves.toEqual({ success: true });
-      expect(redis.store.get('session-version:u1')).toBe('1');
+      expect(versions.get('u1')).toBe(1);
 
       await service.logout('u1');
-      expect(redis.store.get('session-version:u1')).toBe('2');
+      expect(versions.get('u1')).toBe(2);
     });
   });
 });

@@ -15,6 +15,7 @@ import { ROUTE } from "@/constants";
 import { Link } from "@/i18n/navigation";
 import { getApiErrorCode } from "@/shared/lib/api-error";
 import { buildInternalHeaders } from "@/shared/lib/internal-headers";
+import { MAIN_CONTENT_ID } from "@/shared/ui/skip-link";
 
 type VerifyEmailPageProps = {
   searchParams: Promise<{ token?: string | string[] }>;
@@ -56,7 +57,11 @@ export default async function VerifyEmailPage({
   const isSuccess = result === "success";
 
   return (
-    <main className="flex min-h-screen items-center justify-center p-6 bg-muted/30">
+    <main
+      id={MAIN_CONTENT_ID}
+      tabIndex={-1}
+      className="flex min-h-screen items-center justify-center p-6 bg-muted/30 outline-none"
+    >
       <Card className="w-full max-w-md text-center">
         <CardHeader>
           <div

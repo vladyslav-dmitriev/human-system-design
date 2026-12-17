@@ -278,18 +278,13 @@ export class PaymentProcessor extends WorkerHost {
 
     const paymentMethodId = paymentIntent.payment_method as string;
 
-    // Ретрай после частичного сбоя (карта, счёт): вторую фичу не создаём
-    if (
-      !(await this.featureRepository.hasUserFeature(
-        user.userId,
-        paymentIntent.metadata.priceId,
-      ))
-    ) {
-      await this.featureRepository.createUserFeature(
-        user.userId,
-        paymentIntent.metadata.priceId,
-      );
-    }
+    // Ретрай после частичного сбоя (карта, счёт) вторую фичу не создаёт: ключ — PaymentIntent.
+    // Повторная покупка той же фичи — новый PaymentIntent и новая запись.
+    await this.featureRepository.createUserFeatureForPayment(
+      user.userId,
+      paymentIntent.metadata.priceId,
+      paymentIntent.id,
+    );
 
     if (user.defaultPaymentMethodId !== paymentMethodId) {
       await this.paymentMethodService.updateDefaultPaymentMethod(

@@ -58,13 +58,13 @@ export function toImageUpload(
   if (!file?.buffer?.length) {
     throw new BadRequestException({
       code: ErrorCode.VALIDATION_FAILED,
-      message: 'Файл не был передан',
+      message: 'No file was provided',
     });
   }
 
   if (file.size > MAX_IMAGE_SIZE_BYTES) {
     throw new PayloadTooLargeException({
-      message: 'Файл слишком большой. Максимальный размер: 5 МБ',
+      message: 'File is too large. Maximum size: 5 MB',
     });
   }
 
@@ -73,7 +73,7 @@ export function toImageUpload(
   if (!detected) {
     throw new BadRequestException({
       code: ErrorCode.VALIDATION_FAILED,
-      message: 'Разрешены только изображения jpg, png и webp',
+      message: 'Only jpg, png and webp images are allowed',
     });
   }
 
