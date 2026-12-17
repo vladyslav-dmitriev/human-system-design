@@ -74,7 +74,6 @@
   "one_time_purchase": "Additional purchase",
   "payment_new_error_not_ready": "Форма картки ще не готова. Перезавантажте сторінку та спробуйте ще раз.",
   "payment_new_error_validation": "Помилка перевірки картки",
-  "payment_new_error_save": "Не вдалося зберегти картку",
   "payment_new_error_submit": "Не вдалося надіслати дані",
   "subscription_portal_failed": "Не вдалося відкрити керування підпискою",
   "subscription_cancel_title": "Скасування підписки",

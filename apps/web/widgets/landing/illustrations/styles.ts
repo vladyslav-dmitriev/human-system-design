@@ -15,5 +15,5 @@ export const svg = {
   stroke: `fill-none stroke-foreground ${ROUND}`,
   strokeOnPrimary: `fill-none stroke-primary-foreground ${ROUND}`,
   dashed: "fill-none stroke-border",
-  label: "fill-muted-foreground text-[10px] font-medium",
+  label: "fill-muted-foreground text-[11px] font-medium",
 } as const;

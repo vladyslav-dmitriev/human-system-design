@@ -74,7 +74,6 @@
   "one_time_purchase": "Additional purchase",
   "payment_new_error_not_ready": "The card form is not ready yet. Reload the page and try again.",
   "payment_new_error_validation": "Card validation error",
-  "payment_new_error_save": "Could not save the card",
   "payment_new_error_submit": "Could not send the data",
   "subscription_portal_failed": "Could not open subscription management",
   "subscription_cancel_title": "Cancel subscription",
