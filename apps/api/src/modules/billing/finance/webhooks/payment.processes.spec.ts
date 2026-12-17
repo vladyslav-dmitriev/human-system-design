@@ -25,8 +25,7 @@ describe('PaymentProcessor', () => {
   };
   const redis = { del: jest.fn() };
   const featureRepository = {
-    createUserFeature: jest.fn(),
-    hasUserFeature: jest.fn(),
+    createUserFeatureForPayment: jest.fn(),
   };
 
   let processor: PaymentProcessor;
@@ -172,7 +171,9 @@ describe('PaymentProcessor', () => {
     it('one-time: no second feature and no second invoice', async () => {
       await processor.handleOneTimePurchase({ id: 'pi_2' } as never);
 
-      expect(featureRepository.createUserFeature).not.toHaveBeenCalled();
+      expect(
+        featureRepository.createUserFeatureForPayment,
+      ).not.toHaveBeenCalled();
       expect(invoiceService.createInvoice).not.toHaveBeenCalled();
     });
   });
@@ -425,10 +426,9 @@ describe('PaymentProcessor', () => {
 
       await processor.handleOneTimePurchase(intent as never);
 
-      expect(featureRepository.createUserFeature).toHaveBeenCalledWith(
-        'u1',
-        'price_x',
-      );
+      expect(
+        featureRepository.createUserFeatureForPayment,
+      ).toHaveBeenCalledWith('u1', 'price_x', 'pi_2');
       expect(
         paymentMethodService.updateDefaultPaymentMethod,
       ).toHaveBeenCalledWith('u1', 'cus_1', 'pm_new');
@@ -448,10 +448,9 @@ describe('PaymentProcessor', () => {
       ).not.toHaveBeenCalled();
     });
 
-    it('a retry after a partial failure does not create a second UserFeature', async () => {
+    it('a retry after a partial failure grants by the same PaymentIntent (idempotent in the repository)', async () => {
       userRepository.getUserByStripeCustomerId.mockResolvedValue(billingUser);
-      featureRepository.hasUserFeature.mockResolvedValue(false);
-      // 1-я попытка: фича создана, затем падает смена карты
+      // 1-я попытка: фича выдана, затем падает смена карты
       paymentMethodService.updateDefaultPaymentMethod.mockRejectedValueOnce(
         new Error('stripe'),
       );
@@ -459,18 +458,26 @@ describe('PaymentProcessor', () => {
       await expect(
         processor.handleOneTimePurchase(intent as never),
       ).rejects.toThrow('stripe');
-      expect(featureRepository.createUserFeature).toHaveBeenCalledTimes(1);
 
-      // ретрай: фича уже есть
-      featureRepository.hasUserFeature.mockResolvedValue(true);
       await processor.handleOneTimePurchase(intent as never);
 
-      expect(featureRepository.hasUserFeature).toHaveBeenCalledWith(
-        'u1',
-        'price_x',
-      );
-      expect(featureRepository.createUserFeature).toHaveBeenCalledTimes(1);
+      expect(featureRepository.createUserFeatureForPayment.mock.calls).toEqual([
+        ['u1', 'price_x', 'pi_2'],
+        ['u1', 'price_x', 'pi_2'],
+      ]);
       expect(invoiceService.createInvoice).toHaveBeenCalledTimes(1);
+    });
+
+    it('a repeat purchase of the same feature (new PaymentIntent) is granted again', async () => {
+      userRepository.getUserByStripeCustomerId.mockResolvedValue(billingUser);
+
+      await processor.handleOneTimePurchase(intent as never);
+      await processor.handleOneTimePurchase({ ...intent, id: 'pi_3' } as never);
+
+      expect(featureRepository.createUserFeatureForPayment.mock.calls).toEqual([
+        ['u1', 'price_x', 'pi_2'],
+        ['u1', 'price_x', 'pi_3'],
+      ]);
     });
 
     it('grants nothing for an unknown customer', async () => {
@@ -479,7 +486,9 @@ describe('PaymentProcessor', () => {
       await expect(
         processor.handleOneTimePurchase(intent as never),
       ).rejects.toThrow('User not found');
-      expect(featureRepository.createUserFeature).not.toHaveBeenCalled();
+      expect(
+        featureRepository.createUserFeatureForPayment,
+      ).not.toHaveBeenCalled();
     });
   });
 });
