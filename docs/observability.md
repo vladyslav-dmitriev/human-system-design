@@ -79,7 +79,7 @@ Alloy (`infra/helm/monitoring/values.yaml`): коллектор `alloy-receiver`
 
 1. Учебный сбой для проверки доставки: убить под api, убедиться, что письмо и Telegram пришли и что после восстановления пришло «resolved» (раздел «Доставка и качество алертов»).
 2. SLO по доступности и задержке, когда накопится 2–4 недели данных (раздел «SLO»).
-3. Sentry: web в проде; api, связка с Grafana по `trace_id`, туннель и Replay смержены (PR 129), но `SENTRY_DSN` в `values-prod.yaml` пуст: нужны DSN проекта `hsd-api` и `terraform apply` (раздел «Ошибки приложения», [docs/sentry.md](sentry.md)).
+3. Sentry: web и api в проде (PR 129). Проект `hsd-api` создан 2026-12-17, его DSN в `values-prod.yaml`; первое событие api появится при реальной 5xx (проверка в [docs/sentry.md](sentry.md), раздел «Проверка после выката»).
 4. PR 120, 121, 123–127 смержены, остались ручные шаги из раздела «Расширения»: скоуп `metrics:read` и `terraform apply` для exemplars, приложение Faro и `NEXT_PUBLIC_FARO_URL` (на 2026-12-17 переменной в GitHub Variables нет, Faro выключен), проверка пода сэмплера.
 
 ## Ручные шаги (токены вводит человек)
