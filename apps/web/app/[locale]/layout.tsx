@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { NextIntlClientProvider } from "next-intl";
 import { getMessages, getTranslations } from "next-intl/server";
 import "../../shared/styles/globals.css";
@@ -6,6 +7,7 @@ import "../../shared/styles/globals.css";
 import { Providers } from "@/providers/providers";
 import { Toaster } from "@/components/ui/sonner";
 import { GoogleCaptchaProvider } from "@/providers/google-captcha-provider";
+import { NONCE_HEADER } from "@/shared/lib/csp";
 import { SkipLink } from "@/shared/ui/skip-link";
 
 export async function generateMetadata({
@@ -28,7 +30,12 @@ export default async function RootLayout({
   params: Promise<{ locale: string }>;
 }>) {
   const { locale } = await params;
-  const messages = await getMessages();
+  // headers() делает рендер динамическим: nonce новый на каждый запрос, статичный HTML его бы не получил
+  const [messages, requestHeaders] = await Promise.all([
+    getMessages(),
+    headers(),
+  ]);
+  const nonce = requestHeaders.get(NONCE_HEADER) ?? undefined;
 
   // GoogleCaptchaProvider вызывает useLocale(), поэтому должен быть внутри NextIntlClientProvider
   return (
@@ -37,7 +44,7 @@ export default async function RootLayout({
       <GoogleCaptchaProvider
         siteKey={process.env.NEXT_PUBLIC_GOOGLE_CAPTCHA_PUBLIC_KEY!}
       >
-        <Providers>
+        <Providers nonce={nonce}>
           {children}
           <Toaster richColors closeButton />
         </Providers>

@@ -157,4 +157,54 @@ describe("proxy (middleware)", () => {
       expect(location(res)).toBe(`${ORIGIN}/uk/dashboard`);
     });
   });
+
+  describe("Content-Security-Policy с nonce", () => {
+    const nonceOf = (csp: string | null) =>
+      /'nonce-([^']+)'/.exec(csp ?? "")?.[1];
+
+    it("ставит CSP на ответ и передаёт тот же nonce в рендер через заголовки запроса", async () => {
+      getToken.mockResolvedValue(null);
+
+      const res = await middleware(req("/uk/login"));
+      const csp = res.headers.get("content-security-policy");
+      const forwarded = intl.mock.calls[0]?.[0] as NextRequest;
+
+      expect(csp).toContain("'strict-dynamic'");
+      expect(nonceOf(csp)).toBeTruthy();
+      expect(forwarded.headers.get("x-nonce")).toBe(nonceOf(csp));
+      expect(forwarded.headers.get("content-security-policy")).toBe(csp);
+    });
+
+    it("nonce новый на каждый запрос", async () => {
+      getToken.mockResolvedValue(null);
+
+      const a = await middleware(req("/uk/login"));
+      const b = await middleware(req("/uk/login"));
+
+      expect(nonceOf(a.headers.get("content-security-policy"))).not.toBe(
+        nonceOf(b.headers.get("content-security-policy")),
+      );
+    });
+
+    it("CSP есть и на редиректах", async () => {
+      getToken.mockResolvedValue(null);
+
+      const res = await middleware(req("/dashboard"));
+
+      expect(res.status).toBe(307);
+      expect(res.headers.get("content-security-policy")).toContain("'nonce-");
+    });
+
+    it("report-uri из CSP_REPORT_URI", async () => {
+      vi.stubEnv("CSP_REPORT_URI", "https://sentry.example/security/");
+      getToken.mockResolvedValue(null);
+
+      const res = await middleware(req("/uk/login"));
+
+      expect(res.headers.get("content-security-policy")).toContain(
+        "report-uri https://sentry.example/security/",
+      );
+      vi.unstubAllEnvs();
+    });
+  });
 });
