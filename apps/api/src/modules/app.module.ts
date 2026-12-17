@@ -45,8 +45,8 @@ import { RabbitMQModule } from './rabbitmq';
       isGlobal: true,
       envFilePath: 'apps/api/.env',
       load: [appConfig, databaseConfig],
+      // @nestjs/config 12: для Joi по умолчанию abortEarly: false и allowUnknown: true
       validationSchema,
-      validationOptions: { abortEarly: false },
     }),
     // JSON-логи (pino) с trace_id; после ConfigModule, чтобы LOG_LEVEL был уже в env
     LoggerModule.forRootAsync({
