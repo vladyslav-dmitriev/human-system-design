@@ -61,6 +61,11 @@ export const validationSchema = Joi.object({
   }),
   SMS_DAILY_LIMIT: Joi.number().integer().min(1).default(1000),
 
+  // reCAPTCHA v3: минимальный score и разрешённые hostname (через запятую).
+  // Пусто = хост из CLIENT_URL (сайт web, где получен токен).
+  CAPTCHA_MIN_SCORE: Joi.number().min(0).max(1).default(0.5),
+  CAPTCHA_ALLOWED_HOSTNAMES: Joi.string().empty('').optional(),
+
   // Уровень логов (pino). Пусто = info (в тестах silent).
   LOG_LEVEL: Joi.string()
     .valid('fatal', 'error', 'warn', 'info', 'debug', 'trace')

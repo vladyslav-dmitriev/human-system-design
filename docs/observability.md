@@ -1,6 +1,6 @@
 # Трейсы и JSON-логи с traceId (OpenTelemetry → Alloy → Grafana Cloud)
 
-Статус (2026-12-11): план выполнен, всё работает в проде. Трейсы и JSON-логи включены для api и web, настроены связки лог ↔ трейс, 31 алерт в Grafana (почта и Telegram для `critical`), 6 дашбордов в Terraform (Service Health, Server & Kubernetes, API Logs & Traces, Dependencies, Business, Grafana Cloud usage), контроль лимитов Free, runbooks на каждый алерт. Открытые пункты собраны в разделе «Что осталось сделать»: применить два новых дашборда (Service Health, Server & Kubernetes), SLO после накопления данных, Sentry по решению владельца, учебный сбой для проверки доставки алертов. Пункты бывшего блока «Вне объёма» (очереди, JSON-логи web, сэмплинг, Faro, Traefik, exemplars, traceId в ошибках) сделаны в PR 120, 121, 123–127, их ручные шаги в разделе «Расширения».
+Статус (2026-12-17): план выполнен, всё работает в проде. Трейсы и JSON-логи включены для api и web, настроены связки лог ↔ трейс, 31 алерт в Grafana (почта и Telegram для `critical`), 6 дашбордов в Terraform (Service Health, Server & Kubernetes, API Logs & Traces, Dependencies, Business, Grafana Cloud usage), контроль лимитов Free, runbooks на каждый алерт. Дашборды Service Health и Server & Kubernetes (PR 108, 110) применены и проверены в Grafana 2026-12-11. Открытые пункты собраны в разделе «Что осталось сделать»: учебный сбой для проверки доставки алертов, SLO после накопления данных, ручные шаги для Sentry api и расширений. Пункты бывшего блока «Вне объёма» (очереди, JSON-логи web, сэмплинг, Faro, Traefik, exemplars, traceId в ошибках) сделаны в PR 120, 121, 123–127, их ручные шаги в разделе «Расширения».
 
 ## Цель
 
@@ -77,11 +77,10 @@ Alloy (`infra/helm/monitoring/values.yaml`): коллектор `alloy-receiver`
 
 ## Что осталось сделать
 
-1. Дашборд «Service Health (RED)» и «Server & Kubernetes (USE)» готовы в коде (PR 108); после мержа применить `terraform apply` в `infra/terraform/alerts` и проверить, что панели получают данные (особенно CPU по подам и сеть).
-2. Учебный сбой для проверки доставки: убить под api, убедиться, что письмо и Telegram пришли и что после восстановления пришло «resolved» (раздел «Доставка и качество алертов»).
-3. SLO по доступности и задержке, когда накопится 2–4 недели данных (раздел «SLO»).
-4. Sentry: web в проде; api, связка с Grafana по `trace_id`, туннель и Replay готовы в коде, нужны DSN проекта `hsd-api` и `terraform apply` (раздел «Ошибки приложения», [docs/sentry.md](sentry.md)).
-5. После мержа PR 120, 121, 123–127: ручные шаги из раздела «Расширения» (скоуп `metrics:read` и `terraform apply` для exemplars, приложение Faro и `NEXT_PUBLIC_FARO_URL`, проверка пода сэмплера).
+1. Учебный сбой для проверки доставки: убить под api, убедиться, что письмо и Telegram пришли и что после восстановления пришло «resolved» (раздел «Доставка и качество алертов»).
+2. SLO по доступности и задержке, когда накопится 2–4 недели данных (раздел «SLO»).
+3. Sentry: web в проде; api, связка с Grafana по `trace_id`, туннель и Replay смержены (PR 129), но `SENTRY_DSN` в `values-prod.yaml` пуст: нужны DSN проекта `hsd-api` и `terraform apply` (раздел «Ошибки приложения», [docs/sentry.md](sentry.md)).
+4. PR 120, 121, 123–127 смержены, остались ручные шаги из раздела «Расширения»: скоуп `metrics:read` и `terraform apply` для exemplars, приложение Faro и `NEXT_PUBLIC_FARO_URL` (на 2026-12-17 переменной в GitHub Variables нет, Faro выключен), проверка пода сэмплера.
 
 ## Ручные шаги (токены вводит человек)
 

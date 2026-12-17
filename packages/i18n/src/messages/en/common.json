@@ -44,5 +44,15 @@
     "home": "Go home",
     "errorId": "Error ID: {id}"
   },
-  "theme_toggle": "Toggle dark theme"
+  "theme_toggle": "Toggle dark theme",
+  "skip_to_content": "Skip to main content",
+  "meta": {
+    "description": "TaskFlow is an AI task tracker that sorts, prioritises and schedules your tasks so you always know what to work on next."
+  },
+  "notFoundPage": {
+    "metaTitle": "Page not found",
+    "title": "Page not found",
+    "description": "The page you are looking for doesn’t exist or has been moved.",
+    "home": "Go home"
+  }
 }

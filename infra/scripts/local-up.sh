@@ -34,7 +34,6 @@ docker build --target web -t "$WEB_IMAGE" \
   --build-arg "NEXT_PUBLIC_API_SERVER_URL=http://api:3001" \
   --build-arg NEXT_PUBLIC_STRIPE_PUBLIC_KEY \
   --build-arg NEXT_PUBLIC_GOOGLE_CAPTCHA_PUBLIC_KEY \
-  --build-arg NEXT_PUBLIC_CLOUDFLARE_SITE_KEY \
   --build-arg NEXT_PUBLIC_AMPLITUDE_API_KEY \
   --build-arg NEXT_PUBLIC_GROWTHBOOK_API_HOST \
   --build-arg NEXT_PUBLIC_GROWTHBOOK_CLIENT_KEY \

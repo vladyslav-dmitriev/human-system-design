@@ -26,7 +26,7 @@ import {
   AccountValidateBodyDto,
   AccountValidateResponseDto,
 } from './dto';
-import { CaptchaGuard } from '../captcha/guards';
+import { Captcha } from '../captcha';
 import { AuthGuard } from './guards/jwt-auth.guard';
 import { InternalSecretGuard } from './guards/internal-secret.guard';
 import { GetUser } from './decorators/get-user.decorator';
@@ -38,7 +38,7 @@ export class AuthController {
   constructor(@Inject(AuthService) private readonly authService: AuthService) {}
 
   @Post('register')
-  @UseGuards(CaptchaGuard)
+  @Captcha('register')
   @Serialize(AccountCreateResponseDto)
   @ApiOperation({ summary: 'Регистрация (нужна reCAPTCHA)' })
   @ApiResponse({ status: 201, type: AccountCreateResponseDto })
@@ -50,7 +50,7 @@ export class AuthController {
 
   @Post('login')
   @HttpCode(200)
-  @UseGuards(CaptchaGuard)
+  @Captcha('login')
   @Serialize(AccountLoginResponseDto)
   @Throttle({ default: { limit: 10, ttl: 60000 } })
   @ApiOperation({
