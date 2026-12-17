@@ -84,6 +84,9 @@ model User {
   password  String
   createdAt DateTime @default(now())
   role      String   @default("USER")
+  /// Версия сессий: web кладёт её в JWT, AuthGuard сверяет. +1 отзывает все сессии
+  /// (выход, смена пароля, email, 2FA; смена role — триггером в БД). Кэш в Redis: token-version:<id>.
+  tokenVersion Int    @default(0)
 
   userBillingProfile UserBillingProfile?
   profile            UserProfile?

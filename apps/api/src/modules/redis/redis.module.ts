@@ -8,8 +8,10 @@ import {
 import Redis from 'ioredis';
 
 import { getRedisUrl } from '../../config/redis.config';
+import { REDIS_CLIENT } from './redis.constants';
+import { SessionVersionService } from './session-version';
 
-export const REDIS_CLIENT = 'REDIS_CLIENT';
+export { REDIS_CLIENT };
 
 @Global()
 @Module({
@@ -27,8 +29,9 @@ export const REDIS_CLIENT = 'REDIS_CLIENT';
         return client;
       },
     },
+    SessionVersionService,
   ],
-  exports: [REDIS_CLIENT],
+  exports: [REDIS_CLIENT, SessionVersionService],
 })
 export class RedisModule implements OnApplicationShutdown {
   constructor(@Inject(REDIS_CLIENT) private readonly redis: Redis) {}

@@ -23,7 +23,7 @@ import {
 } from '../sender/sms/sms.constants';
 import { EmailService } from '../sender/email/email.service';
 import { EmailVerificationService } from '../sender/email/email-verification.service';
-import { REDIS_CLIENT, bumpSessionVersion } from '../redis';
+import { REDIS_CLIENT, SessionVersionService } from '../redis';
 import { ErrorCode } from '../../common/errors';
 
 @Injectable()
@@ -37,6 +37,8 @@ export class UserService {
     private readonly emailVerification: EmailVerificationService,
     @Inject(UserRepository) private readonly userRepository: UserRepository,
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
+    @Inject(SessionVersionService)
+    private readonly sessionVersions: SessionVersionService,
   ) {}
 
   async getUserProfile(userId: string) {
@@ -104,7 +106,7 @@ export class UserService {
     }
 
     // Смена email отзывает ранее выданные сессии
-    await bumpSessionVersion(this.redis, userId);
+    await this.sessionVersions.bump(userId);
 
     try {
       await this.emailService.sendVerificationEmail(
@@ -140,7 +142,7 @@ export class UserService {
       { id: userId },
       { password: hashedNewPassword },
     );
-    await bumpSessionVersion(this.redis, userId);
+    await this.sessionVersions.bump(userId);
 
     return { success: true };
   }
@@ -200,7 +202,7 @@ export class UserService {
       twoFactorEnabled: dto.twoFactorEnabled,
     });
     await this.redis.del(pendingPhoneKey(userId));
-    await bumpSessionVersion(this.redis, userId);
+    await this.sessionVersions.bump(userId);
 
     return { success: true };
   }

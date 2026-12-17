@@ -8,11 +8,10 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { decode, type JWT } from '@auth/core/jwt';
-import type Redis from 'ioredis';
 
 import type { AuthenticatedRequest } from '../decorators/get-user.decorator';
 import { PrismaService } from 'prisma/prisma.service';
-import { REDIS_CLIENT, getSessionVersion } from '../../redis';
+import { SessionVersionService } from '../../redis';
 import { getSessionCookieNames } from '../session-cookie';
 import { ErrorCode } from '../../../common/errors';
 
@@ -36,7 +35,8 @@ export class AuthGuard implements CanActivate {
   private readonly knownUsers = new Map<string, number>();
 
   constructor(
-    @Inject(REDIS_CLIENT) private readonly redis: Redis,
+    @Inject(SessionVersionService)
+    private readonly sessionVersions: SessionVersionService,
     @Inject(PrismaService) private readonly prisma: PrismaService,
   ) {}
 
@@ -117,12 +117,13 @@ export class AuthGuard implements CanActivate {
       throw unauthorized('Invalid session token');
     }
 
-    // Отзыв сессий: смена пароля, email и 2FA увеличивают версию в Redis.
-    // Redis недоступен: 503, чтобы не пропускать отозванные сессии (и не выбрасывать пользователей на логин).
-    let currentVersion: number;
+    // Отзыв сессий: выход, смена пароля, email, 2FA и роли увеличивают User.tokenVersion.
+    // Версия из Redis-кэша, при промахе или недоступном Redis — из БД. БД недоступна: 503,
+    // чтобы не пропускать отозванные сессии (и не выбрасывать пользователей на логин).
+    let currentVersion: number | null;
 
     try {
-      currentVersion = await getSessionVersion(this.redis, userId);
+      currentVersion = await this.sessionVersions.get(userId);
     } catch (error) {
       this.logger.warn(
         `Session version lookup failed: ${error instanceof Error ? error.message : 'unknown error'}`,
@@ -131,6 +132,10 @@ export class AuthGuard implements CanActivate {
         code: ErrorCode.INTERNAL,
         message: 'Session store is unavailable',
       });
+    }
+
+    if (currentVersion === null) {
+      throw unauthorized('User no longer exists');
     }
 
     if (tokenSessionVersion(payload.sessionVersion) !== currentVersion) {
