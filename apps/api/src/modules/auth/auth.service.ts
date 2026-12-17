@@ -24,7 +24,7 @@ import { EmailVerificationService } from '../sender/email/email-verification.ser
 import { SmsService } from '../sender/sms';
 import { AuthRepository } from './auth.repository';
 import { UserRepository } from '../user';
-import { REDIS_CLIENT, bumpSessionVersion, getSessionVersion } from '../redis';
+import { REDIS_CLIENT, SessionVersionService } from '../redis';
 import { ErrorCode } from '../../common/errors';
 import { BusinessMetrics } from '../metrics/collectors/business.metrics';
 
@@ -59,6 +59,8 @@ export class AuthService {
     private readonly emailVerification: EmailVerificationService,
     @Inject(SmsService) private readonly smsService: SmsService,
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
+    @Inject(SessionVersionService)
+    private readonly sessionVersions: SessionVersionService,
     @Optional()
     @Inject(BusinessMetrics)
     private readonly businessMetrics?: BusinessMetrics,
@@ -213,7 +215,7 @@ export class AuthService {
         name: user.profile.name,
         email: user.email,
         role: user.role,
-        sessionVersion: await getSessionVersion(this.redis, user.id),
+        sessionVersion: (await this.sessionVersions.get(user.id)) ?? 0,
       },
     };
   }
@@ -283,9 +285,9 @@ export class AuthService {
     return { loginTicket: await this.issueLoginTicket(user.id) };
   }
 
-  /** Выход: INCR версии сессии отзывает все выданные сессии пользователя. */
+  /** Выход: +1 к версии сессий отзывает все выданные сессии пользователя. */
   async logout(userId: string) {
-    await bumpSessionVersion(this.redis, userId);
+    await this.sessionVersions.bump(userId);
 
     return { success: true };
   }

@@ -16,12 +16,23 @@ jest.mock('modules/sender/sms', () => ({ SmsService: class {} }), {
 });
 jest.mock('../redis', () => ({
   REDIS_CLIENT: 'REDIS_CLIENT',
-  ...jest.requireActual('../redis/session-version'),
+  SessionVersionService: class {},
 }));
 jest.mock('../sender/email/email.service', () => ({ EmailService: class {} }));
 jest.mock('./user.repository', () => ({ UserRepository: class {} }));
 
 describe('UserService', () => {
+  /** User.tokenVersion по userId: bump отзывает сессии. */
+  const versions = new Map<string, number>();
+  const sessionVersions = {
+    bump: async (userId: string) => {
+      const next = (versions.get(userId) ?? 0) + 1;
+
+      versions.set(userId, next);
+
+      return next;
+    },
+  };
   const sms = { verifySmsCode: jest.fn() };
   const email = { sendVerificationEmail: jest.fn() };
   const verification = { createToken: jest.fn() };
@@ -69,6 +80,7 @@ describe('UserService', () => {
   beforeEach(() => {
     jest.resetAllMocks();
     store.clear();
+    versions.clear();
     redis.set.mockImplementation(async (k: string, v: string) => {
       store.set(k, v);
 
@@ -92,6 +104,7 @@ describe('UserService', () => {
       verification as never,
       repo as never,
       redis as never,
+      sessionVersions as never,
     );
   });
 
@@ -157,12 +170,12 @@ describe('UserService', () => {
       });
     });
 
-    it('revokes sessions: session-version is incremented only after a successful change', async () => {
+    it('revokes sessions: tokenVersion is incremented only after a successful change', async () => {
       repo.checkUserEmailExist.mockResolvedValue(null);
 
       await service.updateEmail('u1', dto);
 
-      expect(store.get('session-version:u1')).toBe('1');
+      expect(versions.get('u1')).toBe(1);
     });
 
     it('no session revocation and no email when the change fails', async () => {
@@ -170,7 +183,7 @@ describe('UserService', () => {
 
       await code(service.updateEmail('u1', dto));
 
-      expect(store.has('session-version:u1')).toBe(false);
+      expect(versions.has('u1')).toBe(false);
       expect(email.sendVerificationEmail).not.toHaveBeenCalled();
     });
 
@@ -262,7 +275,7 @@ describe('UserService', () => {
 
       await service.updatePassword('u1', dto);
 
-      expect(store.get('session-version:u1')).toBe('1');
+      expect(versions.get('u1')).toBe(1);
     });
 
     it('does not revoke sessions when the current password is wrong', async () => {
@@ -272,7 +285,7 @@ describe('UserService', () => {
         service.updatePassword('u1', { ...dto, currentPassword: 'wrong' }),
       );
 
-      expect(store.has('session-version:u1')).toBe(false);
+      expect(versions.has('u1')).toBe(false);
     });
 
     it('rejects a wrong current password with USER_INVALID_PASSWORD', async () => {
@@ -364,11 +377,11 @@ describe('UserService', () => {
       sms.verifySmsCode.mockResolvedValue(true);
 
       await service.setTwoFactor('u1', dto);
-      expect(store.get('session-version:u1')).toBe('1');
+      expect(versions.get('u1')).toBe(1);
 
       repo.getUserById.mockResolvedValue(account(dto.phone, true));
       await service.setTwoFactor('u1', { ...dto, twoFactorEnabled: false });
-      expect(store.get('session-version:u1')).toBe('2');
+      expect(versions.get('u1')).toBe(2);
     });
 
     it('an invalid code does not revoke sessions', async () => {
@@ -376,7 +389,7 @@ describe('UserService', () => {
 
       await code(service.setTwoFactor('u1', dto));
 
-      expect(store.has('session-version:u1')).toBe(false);
+      expect(versions.has('u1')).toBe(false);
     });
 
     it('the code is checked against the pending phone, not a phone supplied in the body', async () => {
@@ -439,7 +452,7 @@ describe('UserService', () => {
         });
         expect(sms.verifySmsCode).not.toHaveBeenCalled();
         expect(repo.updateUserTwoFactor).not.toHaveBeenCalled();
-        expect(store.has('session-version:u1')).toBe(false);
+        expect(versions.has('u1')).toBe(false);
       },
     );
 

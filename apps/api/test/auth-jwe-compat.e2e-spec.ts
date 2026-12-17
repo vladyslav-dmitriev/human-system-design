@@ -13,11 +13,11 @@ const ctx = (request: Record<string, unknown>) =>
   }) as unknown as ExecutionContext;
 
 describe('AuthGuard with a real @auth/core JWE', () => {
-  const redis = { get: jest.fn().mockResolvedValue(null) };
+  const sessionVersions = { get: jest.fn().mockResolvedValue(0) };
   const prisma = {
     user: { findUnique: jest.fn().mockResolvedValue({ id: 'u1' }) },
   };
-  const guard = new AuthGuard(redis as never, prisma as never);
+  const guard = new AuthGuard(sessionVersions as never, prisma as never);
   const env = { ...process.env };
 
   beforeEach(() => {

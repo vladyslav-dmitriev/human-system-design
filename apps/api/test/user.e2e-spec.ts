@@ -10,7 +10,14 @@ import { SmsService } from '../src/modules/sender/sms/sms.service';
 import { REDIS_CLIENT } from '../src/modules/redis';
 import { EmailService } from '../src/modules/sender/email/email.service';
 import { EmailVerificationService } from '../src/modules/sender/email/email-verification.service';
-import { createTestApp, sessionCookie, USER_A, USER_B } from './helpers/app';
+import { PrismaService } from '../src/prisma/prisma.service';
+import {
+  createFakeUserTable,
+  createTestApp,
+  sessionCookie,
+  USER_A,
+  USER_B,
+} from './helpers/app';
 import { createFakeRedis } from './helpers/fake-redis';
 
 const OLD_PASSWORD = 'Old-Passw0rd-qa';
@@ -303,7 +310,11 @@ describe('UsersController (nest testing module, mocks)', () => {
         .set('Cookie', cookieA)
         .send({ currentPassword: OLD_PASSWORD, newPassword: 'brand-new-pass' })
         .expect(200);
-      expect(redis.store.get('session-version:user-a')).toBe('1');
+      expect(
+        app
+          .get<ReturnType<typeof createFakeUserTable>>(PrismaService)
+          .tokenVersions.get('user-a'),
+      ).toBe(1);
 
       const stale = await http()
         .get('/user/profile')
