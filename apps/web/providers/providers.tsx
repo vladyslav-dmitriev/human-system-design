@@ -7,11 +7,18 @@ import { GBProvider } from "./growth-book-provider";
 
 type ProvidersProps = {
   children: React.ReactNode;
+  /** nonce CSP для inline-скрипта next-themes (без него скрипт темы блокируется) */
+  nonce?: string;
 };
 
-export function Providers({ children }: ProvidersProps) {
+export function Providers({ children, nonce }: ProvidersProps) {
   return (
-    <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
+    <ThemeProvider
+      attribute="class"
+      defaultTheme="system"
+      enableSystem
+      nonce={nonce}
+    >
       <SessionProvider>
         <GBProvider>{children}</GBProvider>
       </SessionProvider>

@@ -12,8 +12,7 @@ jest.mock('../sender/sms', () => ({ SmsService: class SmsService {} }));
 jest.mock('../user', () => ({ UserRepository: class UserRepository {} }));
 jest.mock('../redis', () => ({
   REDIS_CLIENT: 'REDIS_CLIENT',
-  bumpSessionVersion: jest.fn(),
-  getSessionVersion: jest.fn(),
+  SessionVersionService: class {},
 }));
 jest.mock('./auth.repository', () => ({
   AuthRepository: class AuthRepository {},
@@ -59,6 +58,7 @@ describe('AuthService registration metrics', () => {
       userRepository as never,
       emailService as never,
       emailVerification as never,
+      {} as never,
       {} as never,
       {} as never,
       new BusinessMetrics(metrics),

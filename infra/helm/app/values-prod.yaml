@@ -63,6 +63,9 @@ config:
   web:
     # Ссылки из серверного события Sentry на трейс и логи в Grafana (docs/sentry.md)
     GRAFANA_URL: https://playfullion1717.grafana.net
+    # Отчёты о нарушениях CSP в Sentry (проект hsd-web, security-эндпоинт). CSP с nonce ставит сам web
+    # (apps/web/proxy.ts). Ключ публичный, тот же, что в DSN из бандла. Отчёты видны в Sentry в Issues как «CSP».
+    CSP_REPORT_URI: "https://o4512582611304448.ingest.de.sentry.io/api/4512582626836560/security/?sentry_key=92a7a5de19ccaa40a1987604e7805db3&sentry_environment=production"
     OTEL_SERVICE_NAME: hsd-web
     OTEL_EXPORTER_OTLP_ENDPOINT: http://monitoring-alloy-receiver.monitoring.svc.cluster.local:4318
     OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
@@ -81,10 +84,6 @@ ingress:
     enabled: true
     secretName: app-tls
     clusterIssuer: letsencrypt-prod # TODO: имя ClusterIssuer из infra/k8s/clusterissuer.yaml (фаза 4)
-  headers:
-    # Отчёты о нарушениях CSP в Sentry (проект hsd-web, security-эндпоинт). Ключ публичный, тот же, что в DSN
-    # из бандла web (NEXT_PUBLIC_SENTRY_DSN). Отчёты видны в Sentry в Issues как «CSP».
-    cspReportUri: "https://o4512582611304448.ingest.de.sentry.io/api/4512582626836560/security/?sentry_key=92a7a5de19ccaa40a1987604e7805db3&sentry_environment=production"
 
 networkPolicy:
   ingressControllerNamespace: kube-system # Traefik во встроенном k3s

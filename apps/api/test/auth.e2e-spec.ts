@@ -18,7 +18,13 @@ import { Prisma } from '@prisma/client';
 import { EmailVerificationService } from '../src/modules/sender/email/email-verification.service';
 import { AuthGuard } from '../src/modules/auth/guards/jwt-auth.guard';
 import { REDIS_CLIENT } from '../src/modules/redis';
-import { createTestApp, sessionCookie, USER_A } from './helpers/app';
+import { PrismaService } from '../src/prisma/prisma.service';
+import {
+  createFakeUserTable,
+  createTestApp,
+  sessionCookie,
+  USER_A,
+} from './helpers/app';
 import { createFakeRedis } from './helpers/fake-redis';
 
 const GOOD_CAPTCHA = 'captcha-ok';
@@ -51,6 +57,8 @@ describe('AuthController (nest testing module, mocks)', () => {
   });
 
   let app: INestApplication;
+  const userTable = () =>
+    app.get<ReturnType<typeof createFakeUserTable>>(PrismaService);
   let users: Map<string, StoredUser>;
   let redis: ReturnType<typeof createFakeRedis>;
   const sms = { sendSmsCode: jest.fn(), verifySmsCode: jest.fn() };
@@ -420,9 +428,9 @@ describe('AuthController (nest testing module, mocks)', () => {
       });
     });
 
-    it('validate returns the current sessionVersion from Redis', async () => {
+    it('validate returns the current User.tokenVersion as sessionVersion', async () => {
       await seedUser();
-      redis.store.set('session-version:u-1', '3');
+      userTable().tokenVersions.set('u-1', 3);
       const { loginTicket } = (await login(validLogin()).expect(200)).body;
       const res = await validate({ loginTicket }).expect(200);
       expect(res.body.user.sessionVersion).toBe(3);
@@ -599,14 +607,14 @@ describe('AuthController (nest testing module, mocks)', () => {
       expect(res.body.code).toBe('UNAUTHORIZED');
     });
 
-    it('with a session -> {success:true} and the session is revoked (INCR session-version)', async () => {
+    it('with a session -> {success:true} and the session is revoked (User.tokenVersion + 1)', async () => {
       const cookie = await sessionCookie(USER_A);
       const res = await request(app.getHttpServer())
         .post('/service-auth/logout')
         .set('Cookie', cookie)
         .expect(200);
       expect(res.body).toEqual({ success: true });
-      expect(redis.store.get(`session-version:${USER_A.id}`)).toBe('1');
+      expect(userTable().tokenVersions.get(USER_A.id)).toBe(1);
 
       // старая cookie (sessionVersion 0) больше не принимается
       await request(app.getHttpServer())

@@ -45,9 +45,7 @@ export class TodoService {
     }
 
     if (todo.userId !== userId) {
-      throw new ForbiddenException(
-        'У вас нет прав на редактирование этой задачи',
-      );
+      throw new ForbiddenException('You are not allowed to edit this task');
     }
 
     return this.todoRepository.updateTodo(todoId, body.completed);
@@ -88,7 +86,7 @@ export class TodoService {
 
     if (result.count === 0) {
       throw new NotFoundException(
-        'Задача не найдена или у вас нет прав на её изменение',
+        'Task not found or you are not allowed to modify it',
       );
     }
   }

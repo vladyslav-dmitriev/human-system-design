@@ -133,7 +133,7 @@ export class RabbitMQConnection
 
     if (this.closing) {
       await this.closeQuietly(connection);
-      throw new RabbitMQUnavailableError('Соединение закрыто при остановке');
+      throw new RabbitMQUnavailableError('Connection closed during shutdown');
     }
 
     this.connection = connection;

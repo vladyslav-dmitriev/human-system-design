@@ -1,11 +1,13 @@
 "use client";
 
 import React, { useState } from "react";
+import Image from "next/image";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CheckIcon, SquareCheckIcon, TrashIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
+import { isOptimizableImage } from "@/shared/config/remote-images";
 
 interface Todo {
   id: string;
@@ -36,12 +38,15 @@ export function TodoItem({ todo, canDelete, onEdit, onRemove }: TodoItemProps) {
               <Skeleton className="absolute inset-0 w-full h-full animate-pulse" />
             )}
 
-            {/* Картинка из S3: для next/image нужен remotePatterns на бакет */}
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
+            {/* Картинка из S3 / R2: оптимизатор Next отдаёт её в размере карточки (webp/avif).
+                Хост не из remotePatterns (shared/config/remote-images.js) показываем как есть. */}
+            <Image
               src={todo.imageUrl}
               alt={todo.title}
-              className={`w-full h-full object-cover transition-transform duration-300 group-hover:scale-105 ${
+              fill
+              sizes="(min-width: 768px) 20vw, (min-width: 640px) 33vw, 100vw"
+              unoptimized={!isOptimizableImage(todo.imageUrl)}
+              className={`object-cover transition-transform duration-300 group-hover:scale-105 ${
                 imageLoading ? "opacity-0" : "opacity-100"
               }`}
               onLoad={() => setImageLoading(false)}
