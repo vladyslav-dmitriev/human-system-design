@@ -7,7 +7,7 @@ file=$(printf '%s' "$input" | jq -r '.tool_input.file_path // empty')
 [ -n "$file" ] && [ -f "$file" ] || exit 0
 
 case "$file" in
-  */node_modules/*|*/.next/*|*/dist/*|*/coverage/*|*/prisma/generated/*|*/prisma/migrations/*|*/.claude/skills/*|*/playwright-report/*|*/test-results/*|*/pnpm-lock.yaml) exit 0 ;;
+  */node_modules/*|*/.next/*|*/dist/*|*/coverage/*|*/prisma/migrations/*|*/.claude/skills/*|*/playwright-report/*|*/test-results/*|*/pnpm-lock.yaml) exit 0 ;;
   *.ts|*.tsx|*.js|*.jsx|*.mjs|*.cjs|*.json|*.css) ;;
   *) exit 0 ;;
 esac

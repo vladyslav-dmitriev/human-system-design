@@ -5,12 +5,12 @@ description: Prisma 7 + Postgres в apps/api: схема, миграции, repo
 
 # Prisma 7 (Postgres, NestJS)
 
-Приоритет у правил репозитория (`CLAUDE.md`). Для актуального API сверяйся с документацией (context7, если установлен): Prisma 7 заметно отличается от 5/6 (конфиг в `prisma.config.ts`, driver adapters, генерация клиента в `src/prisma/generated/`).
+Приоритет у правил репозитория (`CLAUDE.md`). Для актуального API сверяйся с документацией (context7, если установлен): Prisma 7 заметно отличается от 5/6 (конфиг в `prisma.config.ts`, driver adapters, клиент `@prisma/client` генерируется в `node_modules`).
 
 ## Структура проекта
 
 - Схема: `apps/api/src/prisma/schema.prisma`. Конфиг: `src/prisma/prisma.config.ts`.
-- Клиент в `src/prisma/generated/` генерируется командой `pnpm --filter api prisma:generate`, руками не править.
+- Клиент `@prisma/client` генерируется командой `pnpm --filter api prisma:generate` в `node_modules` (в git его нет); после правки `schema.prisma` перегенерируй.
 - Доступ к БД только через `*.repository.ts` и `PrismaService`. Контроллеры и сервисы Prisma напрямую не вызывают.
 
 ## Миграции

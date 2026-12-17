@@ -17,7 +17,7 @@
 Слои в духе Feature-Sliced Design: `app/[locale]` (роуты) → `widgets/` → `features/` → `shared/` (`ui`, `lib`, `hooks`, `utils`, `types`). Импортировать можно только из нижележащих слоёв. Все URL API собраны в `apps/web/api.ts` (`NEXT_PUBLIC_API_CLIENT_URL` для браузера, `NEXT_PUBLIC_API_SERVER_URL` для серверных компонентов).
 
 ### apps/api
-Модули в `src/modules/<name>/`: `*.module.ts`, `*.controller.ts`, `*.service.ts`, `*.repository.ts` (доступ к Prisma), `dto/`, `index.ts`. Конфиги в `src/config/`, Prisma в `src/prisma/` (`schema.prisma`, `migrations/`). `src/prisma/generated/` генерируется командой `prisma:generate`, руками не править.
+Модули в `src/modules/<name>/`: `*.module.ts`, `*.controller.ts`, `*.service.ts`, `*.repository.ts` (доступ к Prisma), `dto/`, `index.ts`. Конфиги в `src/config/`, Prisma в `src/prisma/` (`schema.prisma`, `migrations/`). Клиент Prisma (`@prisma/client`) генерируется командой `prisma:generate` в `node_modules`, в репозитории его нет.
 
 ## Команды
 
