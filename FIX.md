@@ -8,6 +8,8 @@
 
 ## Статус на 2026-11-21
 
+Обновление 2026-12-17: закрыты и удалены из файла CSP с nonce, капча (action, hostname, порог), skip-link, переводы metadata и 404, мобильный сайдбар, NestJS 12 (api на Node 24), английские тексты исключений, старый `prisma/generated`, картинки todo через `next/image`, `tokenVersion` в БД, `paymentIntentId` у разовых фич. Playwright-джоб добавлен (`.github/workflows/e2e.yml`), но его полный прогон ещё ни разу не завершился (см. «Не проверено»).
+
 Обновление 2026-12-11: пункт про Dockerfile web и helm-чарт закрыт (фазы 1-2 `docs/k8s-deploy.md`), прод работает на k3s. Остальные открытые пункты ниже проверены по коду и актуальны.
 
 Ветка `cc/qa-fixes`, три волны исправлений:
@@ -35,14 +37,14 @@
 - **Docker** (демон отвечал I/O error, диск был заполнен): освободить место, перезапустить Docker Desktop, затем `docker builder prune`, пересобрать образы (compose теперь собирает api с `target: dev`), `docker compose up -d --force-recreate nginx redis`, проверить `docker compose exec nginx nginx -t`.
 - **Удалить тестовые данные из dev-БД**: пользователи `qa-e2e-%@example.test` и `qa-explore-*`, их задачи, тестовый клиент Stripe.
 - **Перед первым платежом** вызвать `POST /api/billing/products/sync` под ADMIN: цены проверяются по таблице `Product`, пока она пустая, любая покупка получает `400`.
-- В GitHub: включить Dependabot для actions, завести секреты для будущего Playwright-джоба (`E2E_USER_EMAIL`, `E2E_USER_PASSWORD`). Сверить SHA `aquasecurity/trivy-action`.
+- В GitHub: включить Dependabot для actions, по желанию секрет `E2E_STRIPE_SECRET_KEY` (тестовый ключ Stripe) и переменную `E2E_STRIPE_PUBLIC_KEY`, чтобы в Playwright-джобе (`e2e.yml`) шли спеки оплаты. Сверить SHA `aquasecurity/trivy-action`.
 - Отформатировать `.claude/**` (исключён из prettier, правит только человек), удалить `.playwright-mcp/`.
 
 ---
 
 ## Не проверено (нужен живой стек)
 
-- **P1. Playwright (L3) в CI не запускается.** Полный набор прошёл на minikube (2026-11-22, 78 из 78, см. `docs/k8s-deploy.md`), но стабильного прогона в CI и на compose нет. Спеки обновлены под новый поток (OTP-шаг, `otpChallenge`, скрытые forgot-password и OAuth, `callbackUrl`, выход после смены email/пароля/2FA, checkout по кнопке) и проходят typecheck, но с `test.fixme` сняты только по коду. Прогнать весь набор на стеке, logout — несколько повторов.
+- **Playwright в CI** (`.github/workflows/e2e.yml`, 2026-12-17): джоб добавлен, оба первых прогона отменены вручную до конца. Запустить вручную (Actions → E2E (Playwright) → Run workflow) и разобрать отчёт из артефакта.
 - `nginx -t` для портов 80 и 8080, `docker compose config`, `actionlint`. Сборка prod-образов, `docker-smoke`, `api-e2e` и `helm lint` теперь идут в CI (`ci.yml`, `docker.yml`, `helm.yml`), образы работают в проде.
 - Живые интеграции: S3, Twilio (SMS-2FA), Stripe (оплата, вебхуки через очередь), SendGrid/Resend, RabbitMQ. Всё проверено только на моках и fake Redis.
 - Black-box тесты api (`API_E2E_URL`) и exploratory (L4) повторно не проходились.
@@ -52,57 +54,16 @@
 
 ## Открытые пункты
 
-### P2. Покупка одной и той же разовой фичи второй раз не создаёт запись [волна 3]
-
-- **Где:** `apps/api/src/modules/billing/finance/webhooks/payment.processes.ts` (`handleOneTimePurchase`), `FeatureRepository.hasUserFeature`.
-- **Сейчас:** защита от дубля при ретрае проверяет пару `userId` + `priceId`. Повторная легитимная покупка того же one-time продукта новую `UserFeature` не создаст.
-- **Нужно:** `paymentIntentId` в `UserFeature` с уникальным индексом (миграция) и проверка по нему; либо продуктово подтвердить, что разовую фичу покупают один раз.
-- **Кому:** backend (миграция — с доступом к БД).
-
-### P2. Отзыв сессий держится только на Redis [волна 2]
-
-- **Где:** `apps/api/src/modules/redis/session-version.ts`, `jwt-auth.guard.ts`.
-- **Сейчас:** `session-version:<userId>` хранится только в Redis. Redis теперь с AOF и `noeviction`, но при потере данных версии вернутся к 0, и отозванные сессии снова станут валидными. Роль берётся из JWT: понижение роли не отзывает сессию.
-- **Нужно:** `tokenVersion` в таблице пользователя (миграция) с кэшем в Redis; отзыв при смене роли.
-- **Кому:** backend.
-
-### P3. CSP: `'unsafe-inline'` в `script-src` [L5-security]
-
-- **Сейчас:** полная CSP web в боевом режиме (2026-12-11): `nginx/snippets/csp.inc` и `ingress.headers.webContentSecurityPolicy` в `infra/helm/app`, без `'unsafe-eval'` в проде, отчёты о нарушениях идут в Sentry (`cspReportUri` в `values-prod.yaml`). `'unsafe-inline'` в `script-src` остаётся ради inline-скриптов гидрации Next.
-- **Нужно:** nonce из `proxy.ts` (заголовок `x-nonce`, Next ставит его на свои скрипты) и `'strict-dynamic'` вместо `'unsafe-inline'`; все страницы с nonce рендерятся динамически, проверить кэш и время ответа.
-- **Кому:** frontend, devops.
-
-### P2. Playwright не запускается в CI [L0, L5-infra]
-
-- **Нужно:** джоб с поднятым стеком (compose), тестовый пользователь из секретов, `SMS_DEV_MOCK=true`, отчёт артефактом.
-- **Кому:** devops, qa.
-
-### P3. Капча не проверяет `action` и `hostname` [L5-security]
-
-- **Где:** `apps/api/src/modules/captcha/`.
-- **Нужно:** сверять `action` и `hostname` из ответа reCAPTCHA, порог score из конфига; удалить остатки Turnstile.
-- **Кому:** backend.
-
 ### P3. Мелочи UX и a11y [L5-a11y, волна 2]
 
-- Нет skip-link в корневом layout.
-- `metadata` в `app/layout.tsx` и `not-found.tsx` не переведены.
 - Мелкий текст в SVG-иллюстрациях лендинга (`widgets/landing/illustrations`).
 - Формы на `noValidate`: нативных подсказок нет, только свои ошибки (проверить со скринридером).
-- Мобильный сайдбар: проверить на 375px в браузере, при необходимости `Sheet`.
 - Неиспользуемый ключ i18n `payment_new_error_save`; `widgets/auth/*` (`auth-button-google`, `auth-form`) нигде не подключены.
 - **Кому:** frontend, designer.
 
 ### P3. Гигиена инфраструктуры [L5-infra]
 
-- Переход api на NestJS 12 (`@nestjs/core`, `@nestjs/common`, `@nestjs/testing` 12 и т. д.): `@nestjs/testing` 12 требует `@nestjs/core` 12, пакеты Nest 12 частично только ESM (`@nestjs/bullmq` 12), а jest на Node 22 не грузит ESM через `require`. `@nestjs/cli` уже 12 (сборка `nest build` проверена), в нём есть `nest upgrade` для миграции. Предупреждение pnpm про `chokidar@^4` у `@angular-devkit/core` из `@nestjs/schematics` 11 уйдёт вместе с переходом.
 - `pnpm audit` (с dev-зависимостями): 10 moderate и 1 low в `glob` 10/13 и `minimatch` 9/10/11 из jest, ts-jest и `@nestjs/cli`; исправлены только в мажорах `glob` 14 и `minimatch` 11.0.10+, override сломает jest. `pnpm audit --prod` чистый.
 - Один раз падал `AuthController wrong password → 401` в полном прогоне `api test:e2e` (повторы проходят): похоже на тайминг bcrypt под нагрузкой.
+- Изредка падает `internal-auth › is not IP-limited even without the secret (cheap 401, never 429)` в полном прогоне `api test:e2e` (120 запросов подряд в одном тесте; отдельно и в повторах проходит). Замечено 2026-12-17.
 - **Кому:** devops, backend, qa.
-
-### P3. Мелочи в коде [исходный FIX.md]
-
-- Тексты части исключений api на русском (например, `ForbiddenException` в `todo.service.ts`). Пользователю они не видны: web показывает текст по полю `code` через `common.errors.*`. Перевести на английский или убрать текст, оставив код.
-- `apps/api/src/prisma/generated` — закоммиченный старый клиент, его никто не импортирует. Удалить вместе с ассетом в `apps/api/nest-cli.json` (согласовать с человеком).
-- Картинки todo из S3 показываются через `<img>` с `eslint-disable`; для `next/image` нужен хост бакета в `images.remotePatterns`.
-- **Кому:** backend, frontend.
