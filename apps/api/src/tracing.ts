@@ -1,7 +1,12 @@
 /**
  * OpenTelemetry для API. Импортируется ПЕРВОЙ строкой в main.ts: инструментации
- * патчат http, express, pg, ioredis, amqplib и pino через require-хуки, поэтому
- * SDK должен стартовать до загрузки этих модулей (API на CommonJS, ESM-loader не нужен).
+ * патчат http, express, pg, ioredis, amqplib и pino при загрузке модулей, поэтому
+ * SDK должен стартовать до загрузки этих модулей.
+ *
+ * Сам API собран в CommonJS, и его зависимости патчатся require-хуками. Но ядро Nest 12
+ * распространяется только как ESM: @nestjs/core грузится через require(esm), а express
+ * импортирует ESM-модуль @nestjs/platform-express. Такие загрузки require-хуки не видят,
+ * поэтому для них ставятся синхронные хуки import-in-the-middle (module.registerHooks).
  *
  * Включается только при заданном OTEL_EXPORTER_OTLP_ENDPOINT и OTEL_SDK_DISABLED != true.
  * Остальные параметры (OTEL_SERVICE_NAME, OTEL_TRACES_SAMPLER, OTEL_RESOURCE_ATTRIBUTES)
@@ -22,6 +27,10 @@ import { resourceFromAttributes } from '@opentelemetry/resources';
 import { NodeSDK } from '@opentelemetry/sdk-node';
 import { BatchSpanProcessor } from '@opentelemetry/sdk-trace';
 import { ATTR_SERVICE_NAME } from '@opentelemetry/semantic-conventions';
+import {
+  register as registerEsmHooks,
+  supportsSyncHooks,
+} from 'import-in-the-middle/register-hooks.mjs';
 
 import { IGNORED_TELEMETRY_PATH, isTracingEnabled } from './config/app.config';
 import { UrlSanitizingSpanProcessor } from './tracing.sanitizer';
@@ -44,6 +53,16 @@ const REDACTED_QUERY_PARAMS = [
   'password',
   'key',
   'api_key',
+];
+
+// Пакеты, которые попадают в ESM-граф Nest 12 и при этом инструментированы.
+// Остальные (pg, ioredis, amqplib, pino) грузятся через require и патчатся require-хуками.
+// Внутренние файлы @nestjs/core (router-execution-context и т.п.) тоже входят в фильтр.
+const ESM_INSTRUMENTED_MODULES = [
+  '@nestjs/core',
+  'express',
+  /[\\/]node_modules[\\/]@nestjs[\\/]core[\\/]/,
+  /[\\/]node_modules[\\/]express[\\/]/,
 ];
 
 const writeDiag = (level: string, message: string, args: unknown[]) => {
@@ -85,6 +104,17 @@ export const startTracing = (
 
   try {
     diag.setLogger(diagLogger, DiagLogLevel.WARN);
+
+    // Без хуков останутся только спаны http, pg, ioredis и т.д., без спанов Nest и Express
+    if (supportsSyncHooks()) {
+      registerEsmHooks({ include: ESM_INSTRUMENTED_MODULES });
+    } else {
+      writeDiag(
+        'warn',
+        `Node ${process.versions.node} has no synchronous module hooks, Nest and Express spans are off`,
+        [],
+      );
+    }
 
     const sdk = new NodeSDK({
       resource: resourceFromAttributes({

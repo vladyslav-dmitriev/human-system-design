@@ -1,7 +1,14 @@
 {
-  "moduleFileExtensions": ["js", "json", "ts", "tsx"],
+  "moduleFileExtensions": [
+    "js",
+    "json",
+    "ts",
+    "tsx"
+  ],
   "rootDir": "..",
-  "roots": ["<rootDir>/test"],
+  "roots": [
+    "<rootDir>/test"
+  ],
   "testRegex": ".*\\.e2e-spec\\.ts$",
   "transform": {
     "^.+\\.(t|j)sx?$": [
@@ -21,9 +28,6 @@
       }
     ]
   },
-  "transformIgnorePatterns": [
-    "node_modules/\\.pnpm/(?!(@auth\\+core|uuid|@panva\\+hkdf|jose|oauth4webapi|preact|preact-render-to-string)@)"
-  ],
   "moduleNameMapper": {
     "^interceptors$": "<rootDir>/src/interceptors",
     "^(prisma|config|utils|types|emails|modules)/(.*)$": "<rootDir>/src/$1/$2",

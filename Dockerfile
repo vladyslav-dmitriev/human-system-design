@@ -9,8 +9,9 @@
 #   prod       - prod-образ api (последний этап, target по умолчанию): dist, prod node_modules, prisma schema/миграции.
 # Этап prod должен оставаться последним: CI и docker build без --target собирают api.
 
-# node:22-alpine (22.x). Обновляйте digest вместе с тегом.
-ARG NODE_IMAGE=node:22-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498
+# node:24-alpine (24.x, нужен >= 24.11.1: require(esm) в jest и синхронные хуки модулей для OpenTelemetry).
+# Обновляйте digest вместе с тегом.
+ARG NODE_IMAGE=node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f
 
 # Рантайм-образам (web, prod) пакетные менеджеры не нужны: запуск идёт через node, миграции через /opt/prisma.
 # npm, встроенный в node-образ, тянет свои зависимости (tar, cross-spawn, brace-expansion...) и даёт основную

@@ -20,7 +20,7 @@
 
 ## Три режима запуска
 
-Требуется Node `>=20.19` и pnpm 9. Один раз: `pnpm install`.
+Требуется Node `>=24.11.1` (версия в `.nvmrc`, например `nvm install && nvm use`) и pnpm 9. Один раз: `pnpm install`.
 
 ### 1. Разработка (docker compose, hot reload)
 
