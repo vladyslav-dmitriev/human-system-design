@@ -1,4 +1,6 @@
-import { test as base, expect, type Browser } from "@playwright/test";
+import type { Browser } from "@playwright/test";
+
+import { test as base, expect, stubCaptcha } from "./base";
 
 import { BASE_URL } from "./env";
 import { CreateAccountPage } from "./pages/create-account-page";
@@ -26,6 +28,7 @@ async function registerThroughUi(
 ): Promise<{ user: TestUser; storageState: StorageState }> {
   const user = newUser();
   const context = await browser.newContext({ baseURL: BASE_URL });
+  await stubCaptcha(context);
   const page = await context.newPage();
 
   await expect(async () => {

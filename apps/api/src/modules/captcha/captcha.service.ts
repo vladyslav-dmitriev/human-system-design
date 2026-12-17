@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 const DEFAULT_MIN_SCORE = 0.5;
+const DEFAULT_VERIFY_URL = 'https://www.google.com/recaptcha/api/siteverify';
 
 interface SiteVerifyResponse {
   success: boolean;
@@ -21,8 +22,8 @@ export interface CaptchaExpectation {
 export class CaptchaService {
   private readonly logger = new Logger(CaptchaService.name);
   private readonly GOOGLE_CAPTCHA_SECRET_KEY: string;
-  private readonly VERIFY_URL =
-    'https://www.google.com/recaptcha/api/siteverify';
+  /** Подмена только для Playwright в CI (заглушка siteverify); в production запрещена схемой env. */
+  private readonly VERIFY_URL: string;
   private readonly minScore: number;
   /** Пустой набор: hostname не проверяется (только вне production, см. конструктор). */
   private readonly allowedHostnames: ReadonlySet<string>;
@@ -37,6 +38,9 @@ export class CaptchaService {
     }
 
     this.GOOGLE_CAPTCHA_SECRET_KEY = apiKey;
+    this.VERIFY_URL =
+      this.configService.get<string>('GOOGLE_CAPTCHA_VERIFY_URL') ||
+      DEFAULT_VERIFY_URL;
     this.minScore = this.readMinScore();
     this.allowedHostnames = this.readAllowedHostnames();
   }

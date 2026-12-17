@@ -23,3 +23,6 @@ export function getE2eCredentials(): { email: string; password: string } {
 
   return { email, password };
 }
+
+/** CI без тестового ключа Stripe (секрет E2E_STRIPE_SECRET_KEY): api не может отдать тарифы и создать клиента. */
+export const STRIPE_UNAVAILABLE = process.env.E2E_SKIP_STRIPE === "true";

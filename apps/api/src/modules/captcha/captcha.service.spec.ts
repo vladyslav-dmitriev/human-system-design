@@ -44,6 +44,21 @@ describe('CaptchaService', () => {
     ).toThrow('GOOGLE_CAPTCHA_SECRET_KEY is not defined');
   });
 
+  it('GOOGLE_CAPTCHA_VERIFY_URL replaces the endpoint (CI stub)', async () => {
+    respond(ok());
+    const service = new CaptchaService(
+      config({
+        ...BASE,
+        GOOGLE_CAPTCHA_VERIFY_URL: 'http://127.0.0.1:9999/siteverify',
+      }),
+    );
+
+    await expect(service.verify('tok', { action: 'login' })).resolves.toBe(
+      true,
+    );
+    expect(fetchMock.mock.calls[0][0]).toBe('http://127.0.0.1:9999/siteverify');
+  });
+
   it('posts secret, token and ip to the reCAPTCHA endpoint', async () => {
     respond(ok());
     const service = new CaptchaService(config(BASE));

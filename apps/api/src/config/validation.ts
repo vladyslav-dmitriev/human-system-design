@@ -65,6 +65,15 @@ export const validationSchema = Joi.object({
   // Пусто = хост из CLIENT_URL (сайт web, где получен токен).
   CAPTCHA_MIN_SCORE: Joi.number().min(0).max(1).default(0.5),
   CAPTCHA_ALLOWED_HOSTNAMES: Joi.string().empty('').optional(),
+  // reCAPTCHA: адрес siteverify подменяется только для Playwright в CI (заглушка), в production запрещён.
+  GOOGLE_CAPTCHA_VERIFY_URL: Joi.string()
+    .uri({ scheme: ['http', 'https'] })
+    .empty('')
+    .when('NODE_ENV', {
+      is: 'production',
+      then: Joi.forbidden(),
+      otherwise: Joi.optional(),
+    }),
 
   // Уровень логов (pino). Пусто = info (в тестах silent).
   LOG_LEVEL: Joi.string()

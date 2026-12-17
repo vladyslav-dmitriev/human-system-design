@@ -1,9 +1,14 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "../base";
 
+import { STRIPE_UNAVAILABLE } from "../env";
 import { gotoAndWait } from "../pages/helpers";
 
 const pricingHeading = (page: import("@playwright/test").Page) =>
   page.getByRole("heading", { name: "Everything you need to grow" });
+
+// Plans and one-time products come from Stripe through the API: without a Stripe test key
+// (CI without the E2E_STRIPE_SECRET_KEY secret) there is nothing to show.
+test.skip(STRIPE_UNAVAILABLE, "needs the API to have a Stripe test key");
 
 // Never talk to real Stripe from e2e: stub stripe.js and the checkout page itself.
 test.beforeEach(async ({ page }) => {
