@@ -72,7 +72,7 @@ export function TasksIllustration() {
         rx={6}
       />
       <text
-        className={cn(svg.onPrimary, "text-[10px] font-semibold")}
+        className={cn(svg.onPrimary, "text-[11px] font-semibold")}
         x={178}
         y={100}
         textAnchor="middle"
@@ -137,7 +137,7 @@ export function BriefingIllustration() {
         rx={7}
       />
       <text
-        className={cn(svg.onPrimary, "text-[9px] font-semibold")}
+        className={cn(svg.onPrimary, "text-[10px] font-semibold")}
         x={73}
         y={114}
         textAnchor="middle"
@@ -182,7 +182,7 @@ export function InsightsIllustration() {
         rx={8}
       />
       <text
-        className={cn(svg.onPrimary, "text-[10px] font-semibold")}
+        className={cn(svg.onPrimary, "text-[11px] font-semibold")}
         x={55}
         y={37}
         textAnchor="middle"
@@ -248,14 +248,14 @@ export function NudgesIllustration() {
       />
       <rect
         className={svg.primary}
-        x={164}
+        x={154}
         y={88}
-        width={40}
+        width={60}
         height={18}
         rx={9}
       />
       <text
-        className={cn(svg.onPrimary, "text-[9px] font-semibold")}
+        className={cn(svg.onPrimary, "text-[10px] font-semibold")}
         x={184}
         y={100}
         textAnchor="middle"
@@ -323,10 +323,10 @@ export function ApiIllustration() {
       >
         POST /api/tasks
       </text>
-      <text className={cn(svg.muted, MONO, "text-[10px]")} x={34} y={74}>
+      <text className={cn(svg.muted, MONO, "text-[11px]")} x={34} y={74}>
         {'{ "title": "Plan sprint",'}
       </text>
-      <text className={cn(svg.muted, MONO, "text-[10px]")} x={46} y={90}>
+      <text className={cn(svg.muted, MONO, "text-[11px]")} x={46} y={90}>
         {'"ai": true }'}
       </text>
       <rect
@@ -338,7 +338,7 @@ export function ApiIllustration() {
         rx={8}
       />
       <text
-        className={cn(svg.onPrimary, "text-[9px] font-semibold")}
+        className={cn(svg.onPrimary, "text-[10px] font-semibold")}
         x={63}
         y={113}
         textAnchor="middle"

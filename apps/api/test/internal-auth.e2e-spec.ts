@@ -72,6 +72,10 @@ describe('service-auth: internal secret and throttler keys', () => {
         },
       ],
     });
+    // Сервер слушает один порт на весь тест. Без этого supertest на каждый запрос заново
+    // поднимает и закрывает сервер, и 150 запросов подряд под нагрузкой полного прогона
+    // упирались в testTimeout (30 с).
+    await app.listen(0, '127.0.0.1');
   });
 
   afterEach(async () => {

@@ -37,7 +37,7 @@
 - **Docker** (демон отвечал I/O error, диск был заполнен): освободить место, перезапустить Docker Desktop, затем `docker builder prune`, пересобрать образы (compose теперь собирает api с `target: dev`), `docker compose up -d --force-recreate nginx redis`, проверить `docker compose exec nginx nginx -t`.
 - **Удалить тестовые данные из dev-БД**: пользователи `qa-e2e-%@example.test` и `qa-explore-*`, их задачи, тестовый клиент Stripe.
 - **Перед первым платежом** вызвать `POST /api/billing/products/sync` под ADMIN: цены проверяются по таблице `Product`, пока она пустая, любая покупка получает `400`.
-- В GitHub: включить Dependabot для actions, по желанию секрет `E2E_STRIPE_SECRET_KEY` (тестовый ключ Stripe) и переменную `E2E_STRIPE_PUBLIC_KEY`, чтобы в Playwright-джобе (`e2e.yml`) шли спеки оплаты. Сверить SHA `aquasecurity/trivy-action`.
+- В GitHub: по желанию секрет `E2E_STRIPE_SECRET_KEY` (тестовый ключ Stripe) и переменную `E2E_STRIPE_PUBLIC_KEY`, чтобы в Playwright-джобе (`e2e.yml`) шли спеки оплаты.
 - Отформатировать `.claude/**` (исключён из prettier, правит только человек), удалить `.playwright-mcp/`.
 
 ---
@@ -56,14 +56,10 @@
 
 ### P3. Мелочи UX и a11y [L5-a11y, волна 2]
 
-- Мелкий текст в SVG-иллюстрациях лендинга (`widgets/landing/illustrations`).
 - Формы на `noValidate`: нативных подсказок нет, только свои ошибки (проверить со скринридером).
-- Неиспользуемый ключ i18n `payment_new_error_save`; `widgets/auth/*` (`auth-button-google`, `auth-form`) нигде не подключены.
 - **Кому:** frontend, designer.
 
 ### P3. Гигиена инфраструктуры [L5-infra]
 
-- `pnpm audit` (с dev-зависимостями): 10 moderate и 1 low в `glob` 10/13 и `minimatch` 9/10/11 из jest, ts-jest и `@nestjs/cli`; исправлены только в мажорах `glob` 14 и `minimatch` 11.0.10+, override сломает jest. `pnpm audit --prod` чистый.
 - Один раз падал `AuthController wrong password → 401` в полном прогоне `api test:e2e` (повторы проходят): похоже на тайминг bcrypt под нагрузкой.
-- Изредка падает `internal-auth › is not IP-limited even without the secret (cheap 401, never 429)` в полном прогоне `api test:e2e` (120 запросов подряд в одном тесте; отдельно и в повторах проходит). Замечено 2026-12-17.
 - **Кому:** devops, backend, qa.

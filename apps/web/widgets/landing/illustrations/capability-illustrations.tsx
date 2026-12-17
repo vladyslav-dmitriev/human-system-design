@@ -3,7 +3,7 @@ import { useTranslations } from "next-intl";
 import { cn } from "@/shared/lib/utils";
 import { svg } from "./styles";
 
-const NODE_LABEL = cn(svg.foreground, "text-[10px] font-medium");
+const NODE_LABEL = cn(svg.foreground, "text-[11px] font-medium");
 
 export function GoalsIllustration() {
   const t = useTranslations("landing.illustrations.goals");
@@ -115,7 +115,7 @@ export function PrioritiesIllustration() {
           <text
             className={cn(
               row.primary ? svg.onPrimary : svg.foreground,
-              "text-[10px] font-semibold",
+              "text-[11px] font-semibold",
             )}
             x={188}
             y={row.y + 20}

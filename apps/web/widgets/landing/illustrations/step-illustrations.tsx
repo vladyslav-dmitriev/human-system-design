@@ -37,7 +37,7 @@ export function PromptIllustration() {
   const chips = [
     { x: 30, width: 76, label: t("launch") },
     { x: 112, width: 62, label: t("pricing") },
-    { x: 180, width: 80, label: t("call") },
+    { x: 180, width: 90, label: t("call") },
   ];
 
   return (
@@ -89,7 +89,7 @@ export function PromptIllustration() {
             rx={12}
           />
           <text
-            className={cn(svg.foreground, "text-[10px] font-medium")}
+            className={cn(svg.foreground, "text-[11px] font-medium")}
             x={chip.x + chip.width / 2}
             y={80}
             textAnchor="middle"
