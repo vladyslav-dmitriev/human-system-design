@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 
 import { PrismaService } from 'prisma/prisma.service';
 
@@ -6,18 +7,32 @@ import { PrismaService } from 'prisma/prisma.service';
 export class FeatureRepository {
   constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
 
-  async createUserFeature(userId: string, priceId: string) {
-    await this.prisma.userFeature.create({
-      data: { userId, priceId },
-    });
-  }
+  /**
+   * Выдаёт фичу, купленную PaymentIntent-ом. Идемпотентно по `paymentIntentId`:
+   * ретрай вебхука того же платежа вторую запись не создаёт, а повторная покупка
+   * (новый PaymentIntent) создаёт.
+   */
+  async createUserFeatureForPayment(
+    userId: string,
+    priceId: string,
+    paymentIntentId: string,
+  ) {
+    try {
+      await this.prisma.userFeature.upsert({
+        where: { paymentIntentId },
+        create: { userId, priceId, paymentIntentId },
+        update: {},
+      });
+    } catch (error) {
+      // Параллельный ретрай успел вставить ту же запись между поиском и вставкой
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        return;
+      }
 
-  async hasUserFeature(userId: string, priceId: string) {
-    const feature = await this.prisma.userFeature.findFirst({
-      where: { userId, priceId },
-      select: { id: true },
-    });
-
-    return feature !== null;
+      throw error;
+    }
   }
 }

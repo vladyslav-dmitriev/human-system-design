@@ -32,6 +32,9 @@ model UserFeature {
   id      String @id @default(uuid())
   userId  String
   priceId String
+  /// PaymentIntent, которым куплена фича: защита от дубля при ретрае вебхука.
+  /// Повторная покупка той же фичи — другой PaymentIntent и новая запись. NULL у записей до миграции.
+  paymentIntentId String? @unique
 
   user    User    @relation(fields: [userId], references: [id])
   product Product @relation(fields: [priceId], references: [stripePriceId])
