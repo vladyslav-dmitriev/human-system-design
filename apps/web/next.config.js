@@ -2,10 +2,14 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import createNextIntlPlugin from "next-intl/plugin";
 import { withSentryConfig } from "@sentry/nextjs/config";
+import { todoImageRemotePatterns } from "./shared/config/remote-images.js";
 
 // Корень монорепо задаём явно: иначе Next ищет lockfile выше по дереву
 // и может взять чужой (например, ~/pnpm-lock.yaml)
-const monorepoRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const monorepoRoot = path.join(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../..",
+);
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
@@ -27,6 +31,8 @@ const nextConfig = {
         protocol: "https",
         hostname: "avatars.githubusercontent.com",
       },
+      // Картинки todo из S3 / R2 (shared/config/remote-images.js)
+      ...todoImageRemotePatterns(),
     ],
   },
 };
