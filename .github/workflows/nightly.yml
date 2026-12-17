@@ -33,14 +33,19 @@ jobs:
 
       - uses: ./.github/actions/verify-project
 
-      # Сканируем последний опубликованный образ с main (тег sha-<коммит>, см. docker.yml)
+      # Сканируем выкаченный образ: тег из values-prod.yaml. github.sha здесь обычно коммит
+      # `chore(deploy) [skip ci]`, для него образа нет.
+      - name: Resolve deployed API image tag
+        id: image
+        uses: ./.github/actions/deployed-image-tag
+
       - name: Scan API Image
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         env:
           TRIVY_USERNAME: ${{ github.actor }}
           TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
         with:
-          image-ref: ${{ env.REGISTRY }}/${{ env.IMAGE_NAMESPACE }}/human-system-design-api:sha-${{ github.sha }}
+          image-ref: ${{ env.REGISTRY }}/${{ env.IMAGE_NAMESPACE }}/human-system-design-api:${{ steps.image.outputs.tag }}
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: 0
