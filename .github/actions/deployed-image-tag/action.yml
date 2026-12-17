@@ -1,0 +1,28 @@
+name: Deployed Image Tag
+description: >-
+  Read the api image tag from infra/helm/app/values-prod.yaml (what is deployed to prod).
+  github.sha on main is usually a `chore(deploy) ... [skip ci]` commit with no image of its own,
+  so scans must not build the tag from the commit sha.
+
+outputs:
+  tag:
+    description: Image tag, sha-<full commit>
+    value: ${{ steps.read.outputs.tag }}
+
+runs:
+  using: composite
+
+  steps:
+    - name: Read api image tag from values-prod.yaml
+      id: read
+      shell: bash
+      run: |
+        set -euo pipefail
+        file=infra/helm/app/values-prod.yaml
+        tag="$(grep -A1 -E '^    repository: .*/human-system-design-api$' "$file" | sed -n -E 's/^    tag: *//p')"
+        if ! [[ "$tag" =~ ^sha-[0-9a-f]{40}$ ]]; then
+          echo "::error file=$file::api image tag not found or not sha-<40 hex>: '$tag'"
+          exit 1
+        fi
+        echo "tag=$tag" >> "$GITHUB_OUTPUT"
+        echo "Deployed api image: $tag"
