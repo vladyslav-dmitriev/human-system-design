@@ -18,7 +18,7 @@ metadata:
     app.kubernetes.io/component: web
   annotations:
     # порядок middleware: заголовки безопасности, полная CSP web, лимит тела запроса (как client_max_body_size 1m)
-    traefik.ingress.kubernetes.io/router.middlewares: {{ $mw }}-security-headers@kubernetescrd,{{ $mw }}-csp-web@kubernetescrd,{{ $mw }}-limit-web@kubernetescrd
+    traefik.ingress.kubernetes.io/router.middlewares: {{ $mw }}-security-headers@kubernetescrd,{{ $mw }}-limit-web@kubernetescrd
     {{- if .Values.ingress.tls.enabled }}
     # без TLS http не обслуживается; глобальный редирект http -> https настраивается на уровне Traefik (HelmChartConfig)
     traefik.ingress.kubernetes.io/router.entrypoints: websecure
@@ -128,8 +128,8 @@ metadata:
   labels:
     {{- include "app.labels" . | nindent 4 }}
 spec:
-  # Паритет с nginx/snippets/security-headers.inc. CSP здесь нет: у web и api она своя (csp-web, csp-api),
-  # иначе два middleware писали бы один заголовок и один перезаписывал бы другой.
+  # Паритет с nginx/snippets/security-headers.inc. CSP здесь нет: у api свой middleware csp-api,
+  # а CSP web с nonce ставит сам Next (apps/web/proxy.ts). Traefik перезаписал бы её своей.
   headers:
     contentTypeNosniff: true
     frameDeny: true
@@ -140,21 +140,6 @@ spec:
     {{- end }}
     customResponseHeaders:
       Permissions-Policy: {{ .Values.ingress.headers.permissionsPolicy | quote }}
----
-apiVersion: {{ .Values.ingress.traefik.apiVersion }}
-kind: Middleware
-metadata:
-  name: {{ include "app.fullname" . }}-csp-web
-  labels:
-    {{- include "app.labels" . | nindent 4 }}
-spec:
-  # Паритет с nginx/snippets/csp.inc (только для web), report-uri при заданном cspReportUri
-  {{- $csp := .Values.ingress.headers.webContentSecurityPolicy }}
-  {{- with .Values.ingress.headers.cspReportUri }}
-  {{- $csp = printf "%s; report-uri %s" $csp . }}
-  {{- end }}
-  headers:
-    contentSecurityPolicy: {{ $csp | quote }}
 ---
 apiVersion: {{ .Values.ingress.traefik.apiVersion }}
 kind: Middleware

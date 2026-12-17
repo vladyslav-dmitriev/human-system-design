@@ -26,7 +26,7 @@ Grafana-стек (метрики, логи, трейсы) отвечает на 
 | `apps/web/app/global-error.tsx`                          | Ошибка в корневом layout: свой `<html>`, тексты из `@repo/i18n` без провайдера                                                                               |
 | `apps/web/next.config.js`                                | `withSentryConfig` (из `@sentry/nextjs/config`): release и загрузка sourcemaps                                                                               |
 | `Dockerfile`, `.github/workflows/docker.yml`             | Build args и BuildKit secret для sourcemaps                                                                                                                  |
-| `nginx/snippets/csp.inc`, `infra/helm/app/values*.yaml`  | `worker-src 'self' blob:` для воркера сжатия Replay; хост Sentry в `connect-src` не нужен (туннель); в проде `report-uri` CSP на security-эндпоинт `hsd-web` |
+| `apps/web/shared/lib/csp.ts`, `infra/helm/app/values-prod.yaml` | `worker-src 'self' blob:` для воркера сжатия Replay; хост Sentry в `connect-src` не нужен (туннель); в проде `report-uri` CSP на security-эндпоинт `hsd-web` (`config.web.CSP_REPORT_URI`) |
 | `apps/api/src/sentry.ts`, `apps/api/src/sentry.event.ts` | Sentry в api: инициализация, `captureServerError`, чистка события, `linkOtelTrace`                                                                           |
 | `apps/api/src/common/filters/all-exceptions.filter.ts`   | 5xx уходят в Sentry (4xx нет)                                                                                                                                |
 | `infra/helm/app/values-prod.yaml`                        | `SENTRY_DSN`, `SENTRY_ENVIRONMENT` для api; `GRAFANA_URL` для api и web                                                                                      |
@@ -115,7 +115,7 @@ Grafana-стек (метрики, логи, трейсы) отвечает на 
 
 - Прод: DSN в бандле, тестовая ошибка с боевого сайта дошла в проект `hsd-web` (организация `demoproject-co`, EU) с релизом `sha-<коммит>`, окружением `production`, без cookie, заголовков и query.
 - Sourcemaps: первая сборка прошла без секрета `SENTRY_AUTH_TOKEN`, поэтому стеки были минифицированными. Секрет добавлен позже, проверять надо на ошибке из сборки после этого.
-- CSP: полная политика web в боевом режиме, нарушения приходят в `hsd-web` как события типа CSP (`report-uri` в `ingress.headers.cspReportUri`, `infra/helm/app/values-prod.yaml`). Отчёт `frame-ancestors` от `https://www.google.com/` из iframe reCAPTCHA это политика самого Google, сюда он не попадает.
+- CSP: полная политика web в боевом режиме, нарушения приходят в `hsd-web` как события типа CSP (`report-uri` из `config.web.CSP_REPORT_URI` в `infra/helm/app/values-prod.yaml`; с 2026-12 политику с nonce ставит сам web, `apps/web/proxy.ts`). Отчёт `frame-ancestors` от `https://www.google.com/` из iframe reCAPTCHA это политика самого Google, сюда он не попадает.
 
 ## Не сделано (осознанно)
 

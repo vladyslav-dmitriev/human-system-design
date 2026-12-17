@@ -65,7 +65,7 @@ server {
     location / {
         include /etc/nginx/snippets/proxy.inc;
         include /etc/nginx/snippets/security-headers.inc;
-        include /etc/nginx/snippets/csp.inc;
+        # CSP с nonce ставит сам Next (apps/web/proxy.ts), в next dev с 'unsafe-eval' и ws: для HMR
         proxy_pass http://web:3000;
     }
 }
