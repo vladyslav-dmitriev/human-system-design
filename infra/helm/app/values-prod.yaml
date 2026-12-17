@@ -56,7 +56,7 @@ config:
     LOG_LEVEL: info
     # Sentry (docs/sentry.md): 5xx уходят в проект hsd-api. Пустой SENTRY_DSN = Sentry выключен.
     # DSN не секрет (у web он и так в бандле браузера), релиз sha-<коммит> вшит в образ.
-    SENTRY_DSN: ""
+    SENTRY_DSN: "https://a73e9ed0aa2c3e8bbc0eb39a3cbdc58b@o4512582611304448.ingest.de.sentry.io/4512617886974032"
     SENTRY_ENVIRONMENT: production
     # Ссылки из события Sentry на трейс и логи в Grafana. Тот же адрес у web ниже и в grafana_url (infra/terraform/alerts)
     GRAFANA_URL: https://playfullion1717.grafana.net
