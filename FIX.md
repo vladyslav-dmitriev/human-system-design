@@ -22,6 +22,23 @@
 
 Локально зелёные `typecheck`, `lint` и тесты: api unit 364, api интеграция 274 (38 black-box пропущены без стека), web 259, e2e typecheck.
 
+## В работе (2026-12-17)
+
+Пункты ниже исправлены в открытых PR и ждут ревью и мержа. После мержа пункт удаляется из файла.
+
+| Пункт                                                                                                            | PR   |
+| ---------------------------------------------------------------------------------------------------------------- | ---- |
+| P1. Playwright (L3) в CI не запускается; P2. Playwright не запускается в CI (первый прогон в CI ещё не завершён) | #143 |
+| P2. Повторная покупка разовой фичи не создаёт запись                                                             | #141 |
+| P2. Отзыв сессий держится только на Redis                                                                        | #140 |
+| P3. CSP: `'unsafe-inline'` в `script-src`                                                                        | #139 |
+| P3. Капча не проверяет `action` и `hostname`                                                                     | #136 |
+| P3. UX и a11y: skip-link, переводы `metadata` и `not-found`, мобильный сайдбар                                   | #138 |
+| P3. Переход api на NestJS 12                                                                                     | #142 |
+| P3. Русские тексты исключений api                                                                                | #134 |
+| P3. Старый `apps/api/src/prisma/generated`                                                                       | #135 |
+| P3. Картинки todo через `next/image`                                                                             | #137 |
+
 ---
 
 ## Нужно человеку
@@ -98,6 +115,7 @@
 - Переход api на NestJS 12 (`@nestjs/core`, `@nestjs/common`, `@nestjs/testing` 12 и т. д.): `@nestjs/testing` 12 требует `@nestjs/core` 12, пакеты Nest 12 частично только ESM (`@nestjs/bullmq` 12), а jest на Node 22 не грузит ESM через `require`. `@nestjs/cli` уже 12 (сборка `nest build` проверена), в нём есть `nest upgrade` для миграции. Предупреждение pnpm про `chokidar@^4` у `@angular-devkit/core` из `@nestjs/schematics` 11 уйдёт вместе с переходом.
 - `pnpm audit` (с dev-зависимостями): 10 moderate и 1 low в `glob` 10/13 и `minimatch` 9/10/11 из jest, ts-jest и `@nestjs/cli`; исправлены только в мажорах `glob` 14 и `minimatch` 11.0.10+, override сломает jest. `pnpm audit --prod` чистый.
 - Один раз падал `AuthController wrong password → 401` в полном прогоне `api test:e2e` (повторы проходят): похоже на тайминг bcrypt под нагрузкой.
+- Изредка падает `internal-auth › is not IP-limited even without the secret (cheap 401, never 429)` в полном прогоне `api test:e2e` (120 запросов подряд в одном тесте; отдельно и в повторах проходит). Замечено 2026-12-17.
 - **Кому:** devops, backend, qa.
 
 ### P3. Мелочи в коде [исходный FIX.md]
