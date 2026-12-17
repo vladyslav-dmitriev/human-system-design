@@ -38,10 +38,7 @@ export const LoginAuthOtpStep = ({
   const [otp, setOtp] = useState<string>("");
 
   return (
-    <main
-      id="main"
-      className="flex min-h-screen items-center justify-center p-6 bg-muted/30"
-    >
+    <div className="flex min-h-screen items-center justify-center p-6 bg-muted/30">
       <Card className="w-full max-w-sm border border-muted/50 shadow-[0_8px_30px_rgb(0,0,0,0.04)] bg-background/60 backdrop-blur-md rounded-2xl overflow-hidden">
         <CardHeader className="space-y-1 pb-4 text-center">
           <CardTitle className="text-2xl font-semibold tracking-tight">
@@ -105,6 +102,6 @@ export const LoginAuthOtpStep = ({
           </div>
         </CardContent>
       </Card>
-    </main>
+    </div>
   );
 };
